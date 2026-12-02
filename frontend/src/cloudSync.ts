@@ -54,6 +54,18 @@ export function summarize(d: AppData): Summary {
 }
 
 async function persist(p: Partial<Persisted>) {
+  if (p.version === undefined) {
+    // não regredir a versão: outra aba deste navegador pode ter enviado uma mais nova
+    try {
+      const saved = await kvGet<Persisted>(STATE_KEY);
+      const cur = useCloud.getState().version;
+      if (saved && saved.version != null && (cur == null || saved.version > cur)) {
+        p = { ...p, version: saved.version, lastSyncAt: p.lastSyncAt ?? saved.lastSyncAt };
+      }
+    } catch {
+      /* sem armazenamento */
+    }
+  }
   useCloud.setState(p);
   const s = useCloud.getState();
   if (!s.linked) return;
@@ -84,8 +96,21 @@ async function openConflict() {
   useCloud.setState({ status: 'conflito', conflict: { remoteVersion: r.version, remote, remoteSummary: summarize(remote), localSummary: summarize(local) } });
 }
 
+/** Outra aba deste navegador pode ter enviado uma versão mais nova: usa a mais recente conhecida. */
+async function refreshFromOtherTabs() {
+  try {
+    const saved = await kvGet<Persisted>(STATE_KEY);
+    const cur = useCloud.getState();
+    if (saved && saved.version != null && (cur.version == null || saved.version > cur.version))
+      useCloud.setState({ version: saved.version, lastSyncAt: saved.lastSyncAt });
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
 async function upload(expectedOverride?: number) {
   if (busy) return scheduleUpload();
+  if (expectedOverride == null) await refreshFromOtherTabs();
   const s = useCloud.getState();
   if (!s.linked || s.status === 'conflito' || s.status === 'entrar' || useStore.getState().data.isDemo) return;
   busy = true;
@@ -131,6 +156,7 @@ function onLocalSaved(d: AppData) {
 
 /** Compara com a nuvem e decide: nada a fazer, enviar, baixar ou perguntar. */
 async function reconcile() {
+  await refreshFromOtherTabs();
   const s = useCloud.getState();
   const local = useStore.getState().data;
   const r = await fetchRemote();

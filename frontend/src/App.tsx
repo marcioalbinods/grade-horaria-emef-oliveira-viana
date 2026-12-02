@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ConfirmHost } from './components/ui';
 import { servedLocally } from './logic/api';
 import { CloudBanner, CloudConflictModal, CloudSidebarStatus } from './components/CloudUI';
-import { initCloud } from './cloudSync';
+import { initCloud, useCloud } from './cloudSync';
 import { useStore, type PageId } from './store';
 import Dashboard from './pages/Dashboard';
 import SchoolPage from './pages/SchoolPage';
@@ -62,6 +62,7 @@ export default function App() {
   const isDemo = useStore((s) => s.data.isDemo);
   const school = useStore((s) => s.data.school.name);
   const [menuOpen, setMenuOpen] = useState(false);
+  const cloudLinked = useCloud((s) => s.linked);
 
   useEffect(() => {
     init().then(initCloud);
@@ -105,7 +106,7 @@ export default function App() {
             {saveState === 'salvando' ? 'Salvando…' : saveState === 'erro' ? '⚠ Erro ao salvar' : `✓ Salvo${savedAt ? ' às ' + new Date(savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}`}
           </div>
           <CloudSidebarStatus />
-          <div>Os dados ficam neste navegador{!servedLocally() && <> (versão online)</>}. Entre com e-mail e senha para salvá-los online, ou faça backups regularmente.</div>
+          <div>{cloudLinked ? 'Os dados ficam salvos online e também neste navegador.' : <>Os dados ficam só neste navegador{!servedLocally() && <> (versão online)</>}. Entre com e-mail e senha para salvá-los online, ou faça backups regularmente.</>}</div>
         </div>
       </aside>
       <div className="main">

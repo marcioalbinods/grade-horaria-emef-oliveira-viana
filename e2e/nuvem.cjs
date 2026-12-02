@@ -47,6 +47,7 @@ async function sbRoute(route) {
     if (!uid) return json({ message: 'permission denied' }, 401);
     db.rpcCalls++;
     const r = db.rows.get(uid);
+    if (process.env.DEBUG) console.log(`    [rpc] ${req.frame()?.page()?.__name ?? '?'} esperado=${body.p_expected} atual=${r?.version}`);
     if (body.p_expected == null) {
       if (r) return json(null);
       db.rows.set(uid, { data: body.p_data, version: 1 });
@@ -89,8 +90,8 @@ async function form(page, mode, email, pass) {
   await nav(page, 'Configurações e backups');
   await page.getByRole('button', { name: mode === 'criar' ? 'Criar conta (primeira vez)' : 'Entrar', exact: true }).first().click();
   await page.getByLabel('E-mail').fill(email);
-  await page.getByLabel('Senha', { exact: true }).fill(pass);
-  if (mode === 'criar') await page.getByLabel('Repita a senha').fill(pass);
+  await page.locator('form input[type=password]').nth(0).fill(pass);
+  if (mode === 'criar') await page.locator('form input[type=password]').nth(1).fill(pass);
   await page.locator('form button[type=submit]').click();
 }
 
@@ -169,8 +170,10 @@ async function form(page, mode, email, pass) {
   await A.page.locator('main').getByRole('button', { name: 'Voltar aos dados reais' }).click();
   await A.page.waitForTimeout(2500);
 
+  A.page.__name = 'A'; B.page.__name = 'B';
   console.log('8. Duas abas no mesmo navegador: nenhuma grava por cima da outra');
   const tab2 = await B.ctx.newPage();
+  tab2.__name = 'tab2';
   await tab2.goto(URL);
   await tab2.waitForSelector('text=Painel');
   await setWeekly(tab2, '4º A', 26);
@@ -180,6 +183,7 @@ async function form(page, mode, email, pass) {
   await B.page.waitForTimeout(2500);
   ok(await weekly(tab2, '4º A') === '26' && await weekly(tab2, '4º B') === '25', 'as duas alterações foram mantidas');
 
+  if (await B.page.locator('.modal').count()) { console.log('  (debug) janela aberta em B:', (await B.page.locator('.modal').first().innerText()).slice(0, 300).replace(/\n/g, ' | ')); console.log('  (debug) tab2:', await tab2.locator('.drive-status').innerText()); }
   console.log('9. Sair da conta');
   await nav(B.page, 'Configurações e backups');
   await B.page.getByRole('button', { name: 'Sair desta conta neste navegador' }).click();
