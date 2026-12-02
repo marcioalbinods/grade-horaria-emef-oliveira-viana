@@ -44,7 +44,7 @@ let baseUpdatedAt: string | null = null;
 let afterSave: ((d: AppData) => void) | null = null;
 const channel: BroadcastChannel | null = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('grade-horaria-dados') : null;
 
-/** Registra uma função chamada depois de cada salvamento no navegador (ex.: envio ao Google Drive). */
+/** Registra uma função chamada depois de cada salvamento no navegador (ex.: envio dos dados online). */
 export function onAfterSave(fn: (d: AppData) => void) {
   afterSave = fn;
 }
@@ -139,6 +139,7 @@ export const useStore = create<State>((set, get) => ({
     const next = produce(get().data, (d) => {
       fn(d);
       d.updatedAt = new Date().toISOString();
+      d.pristine = false;
     });
     set({ data: next });
     scheduleSave(get, set);

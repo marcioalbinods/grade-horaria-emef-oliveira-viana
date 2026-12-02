@@ -8,7 +8,8 @@ import { demoData } from '../logic/demo';
 import { applyImport, previewImport, templateWorkbook, type ImportPreview } from '../logic/importer';
 import { ACTIVITY_LABELS, className, downloadBlob, POSITION_LABELS, safeFile, uid } from '../logic/util';
 import { useData, useStore } from '../store';
-import { DriveSettings } from '../components/DriveUI';
+import { CloudSettings } from '../components/CloudUI';
+import { useCloud } from '../cloudSync';
 import type { AppData } from '../types';
 
 const REAL_KEY = 'appdata_real_backup';
@@ -206,7 +207,8 @@ function AdvancedTab() {
     toast('Dados reais restaurados.');
   };
   const reset = async () => {
-    if (!(await confirmDialog('Apagar todos os dados', 'Todos os cadastros e grades serão apagados e a estrutura inicial da escola será recriada. Faça um backup antes. Continuar?', { danger: true, okLabel: 'Apagar tudo' }))) return;
+    const online = useCloud.getState().linked;
+    if (!(await confirmDialog('Apagar todos os dados', `Todos os cadastros e grades serão apagados e a estrutura inicial da escola será recriada${online ? ' — inclusive nos dados salvos online, ou seja, em todos os computadores' : ''}. Faça um backup antes. Continuar?`, { danger: true, okLabel: 'Apagar tudo' }))) return;
     if (!(await confirmDialog('Confirmação final', 'Esta ação não pode ser desfeita. Apagar todos os dados?', { danger: true, okLabel: 'Sim, apagar' }))) return;
     replaceData(initialData());
     toast('Dados apagados. Estrutura inicial recriada.');
@@ -238,18 +240,18 @@ function AdvancedTab() {
 }
 
 export default function SettingsPage() {
-  type T = 'drive' | 'backup' | 'importar' | 'historico' | 'avancado';
+  type T = 'online' | 'backup' | 'importar' | 'historico' | 'avancado';
   const param = useStore((s) => s.pageParam);
-  const [tab, setTab] = useState<T>((['drive', 'backup', 'importar', 'historico', 'avancado'] as T[]).includes(param as T) ? (param as T) : 'drive');
-  useEffect(() => { if (param && ['drive', 'backup', 'importar', 'historico', 'avancado'].includes(param)) setTab(param as T); }, [param]);
+  const [tab, setTab] = useState<T>((['online', 'backup', 'importar', 'historico', 'avancado'] as T[]).includes(param as T) ? (param as T) : 'online');
+  useEffect(() => { if (param && ['online', 'backup', 'importar', 'historico', 'avancado'].includes(param)) setTab(param as T); }, [param]);
   return (
     <>
-      <PageHeader title="Configurações e backups" subtitle="Google Drive, backup e restauração, importação de planilhas, histórico de versões da grade e dados de demonstração." />
+      <PageHeader title="Configurações e backups" subtitle="Salvar online, backup e restauração, importação de planilhas, histórico de versões da grade e dados de demonstração." />
       <Tabs value={tab} onChange={setTab} items={[
-        { id: 'drive', label: '☁ Google Drive' }, { id: 'backup', label: 'Backup e armazenamento' }, { id: 'importar', label: 'Importar planilha' },
+        { id: 'online', label: '☁ Salvar online' }, { id: 'backup', label: 'Backup e armazenamento' }, { id: 'importar', label: 'Importar planilha' },
         { id: 'historico', label: 'Histórico de versões' }, { id: 'avancado', label: 'Outras opções' },
       ]} />
-      {tab === 'drive' && <DriveSettings />}
+      {tab === 'online' && <CloudSettings />}
       {tab === 'backup' && <BackupTab />}
       {tab === 'importar' && <ImportTab />}
       {tab === 'historico' && <HistoryTab />}

@@ -17,6 +17,7 @@ function times(start: number, n: number, breakAfter: number, breakLen: number) {
 export function demoData(): AppData {
   const d = initialData();
   d.isDemo = true;
+  d.pristine = false;
   d.school.name = 'ESCOLA FICTÍCIA (demonstração)';
   const [manha, tarde] = d.periods;
   manha.slots = times(7 * 60, 8, 3, 15);

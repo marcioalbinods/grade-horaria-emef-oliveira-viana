@@ -116,6 +116,7 @@ export function initialData(): AppData {
     isDemo: false,
     lastBackup: null,
     updatedAt: now,
+    pristine: true,
   };
 }
 

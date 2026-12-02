@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ConfirmHost } from './components/ui';
 import { servedLocally } from './logic/api';
-import { DriveBanner, DriveConflictModal, DriveSidebarStatus } from './components/DriveUI';
-import { initDrive } from './driveSync';
+import { CloudBanner, CloudConflictModal, CloudSidebarStatus } from './components/CloudUI';
+import { initCloud } from './cloudSync';
 import { useStore, type PageId } from './store';
 import Dashboard from './pages/Dashboard';
 import SchoolPage from './pages/SchoolPage';
@@ -64,7 +64,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    init().then(initDrive);
+    init().then(initCloud);
   }, [init]);
 
   if (!loaded) return <div className="loading">Carregando dados salvos…</div>;
@@ -104,8 +104,8 @@ export default function App() {
           <div className={'save-state ' + saveState}>
             {saveState === 'salvando' ? 'Salvando…' : saveState === 'erro' ? '⚠ Erro ao salvar' : `✓ Salvo${savedAt ? ' às ' + new Date(savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}`}
           </div>
-          <DriveSidebarStatus />
-          <div>Os dados ficam neste navegador{!servedLocally() && <> (versão online)</>}. Conecte o Google Drive para salvá-los na nuvem, ou faça backups regularmente.</div>
+          <CloudSidebarStatus />
+          <div>Os dados ficam neste navegador{!servedLocally() && <> (versão online)</>}. Entre com e-mail e senha para salvá-los online, ou faça backups regularmente.</div>
         </div>
       </aside>
       <div className="main">
@@ -119,7 +119,7 @@ export default function App() {
             <button className="btn small" onClick={() => go('configuracoes', 'avancado')}>Voltar aos dados reais</button>
           </div>
         )}
-        <DriveBanner />
+        <CloudBanner />
         {loadError && <div className="demo-banner erro">Não foi possível ler os dados salvos: {loadError}. Verifique se o navegador permite armazenamento local.</div>}
         <main className="content">
           <Page id={page} />
@@ -131,7 +131,7 @@ export default function App() {
           <div key={t.id} className={'toast ' + t.kind} onClick={() => dismiss(t.id)}>{t.text}</div>
         ))}
       </div>
-      <DriveConflictModal />
+      <CloudConflictModal />
       <ConfirmHost />
     </div>
   );
