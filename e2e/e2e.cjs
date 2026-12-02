@@ -149,6 +149,7 @@ function ok(cond, msg) {
 
   console.log('8. Backup e persistência');
   await nav('Configurações e backups');
+  await page.getByRole('tab', { name: 'Backup e armazenamento' }).click();
   const [bk] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '⬇ Baixar backup completo' }).click()]);
   const bkPath = await bk.path();
   const json = JSON.parse(fs.readFileSync(bkPath, 'utf8'));

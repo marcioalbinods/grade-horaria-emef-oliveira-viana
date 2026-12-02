@@ -2,7 +2,7 @@ import { produce } from 'immer';
 import { create } from 'zustand';
 import type { AppData, Entry, ID } from './types';
 import { initialData } from './logic/defaults';
-import { loadData, saveData } from './logic/db';
+import { kvGet, loadData, saveData } from './logic/db';
 
 export type PageId =
   | 'painel' | 'escola' | 'periodos' | 'turmas' | 'matriz' | 'professores' | 'cargas' | 'atividades'
@@ -39,14 +39,44 @@ interface State {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let toastId = 0;
+/** updatedAt dos dados que esta aba leu ou gravou por último (detecta gravações de outras abas). */
+let baseUpdatedAt: string | null = null;
+let afterSave: ((d: AppData) => void) | null = null;
+const channel: BroadcastChannel | null = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('grade-horaria-dados') : null;
+
+/** Registra uma função chamada depois de cada salvamento no navegador (ex.: envio ao Google Drive). */
+export function onAfterSave(fn: (d: AppData) => void) {
+  afterSave = fn;
+}
 
 function scheduleSave(get: () => State, set: (p: Partial<State>) => void) {
   if (saveTimer) clearTimeout(saveTimer);
   set({ saveState: 'salvando' });
   saveTimer = setTimeout(async () => {
+    saveTimer = null;
     try {
-      await saveData(get().data);
+      if (get().loadError) {
+        // nunca gravar por cima de dados que não puderam ser lidos
+        set({ saveState: 'erro' });
+        return;
+      }
+      const stored = await kvGet<AppData>('appdata');
+      if (stored && baseUpdatedAt && stored.updatedAt !== baseUpdatedAt) {
+        // outra aba gravou dados mais novos: esta aba se atualiza em vez de sobrescrever
+        const fresh = await loadData();
+        if (fresh) {
+          baseUpdatedAt = fresh.updatedAt;
+          set({ data: fresh, saveState: 'salvo', undo: {}, redo: {} });
+          get().toast('Os dados foram alterados em outra aba ou janela. Esta tela foi atualizada; refaça a última alteração, se necessário.', 'aviso');
+          return;
+        }
+      }
+      const d = get().data;
+      await saveData(d);
+      baseUpdatedAt = d.updatedAt;
+      channel?.postMessage({ updatedAt: d.updatedAt });
       set({ saveState: 'salvo', savedAt: new Date().toISOString() });
+      afterSave?.(d);
     } catch (e) {
       set({ saveState: 'erro' });
       get().toast('Não foi possível salvar no navegador: ' + String(e), 'erro');
@@ -71,15 +101,28 @@ export const useStore = create<State>((set, get) => ({
   init: async () => {
     try {
       const d = await loadData();
-      if (d) set({ data: d, loaded: true, savedAt: d.updatedAt });
-      else {
+      if (d) {
+        baseUpdatedAt = d.updatedAt;
+        set({ data: d, loaded: true, savedAt: d.updatedAt });
+      } else {
         set({ loaded: true });
         await saveData(get().data);
+        baseUpdatedAt = get().data.updatedAt;
         set({ savedAt: new Date().toISOString() });
       }
     } catch (e) {
       set({ loaded: true, loadError: String(e) });
     }
+    if (channel)
+      channel.onmessage = async (ev) => {
+        // outra aba salvou: carrega os dados novos (se esta aba não tiver alteração pendente)
+        if (saveTimer || ev.data?.updatedAt === get().data.updatedAt) return;
+        const fresh = await loadData();
+        if (fresh) {
+          baseUpdatedAt = fresh.updatedAt;
+          set({ data: fresh, undo: {}, redo: {} });
+        }
+      };
     try {
       if (navigator.storage?.persist) await navigator.storage.persist();
     } catch {

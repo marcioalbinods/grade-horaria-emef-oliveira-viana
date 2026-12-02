@@ -8,6 +8,7 @@ import { demoData } from '../logic/demo';
 import { applyImport, previewImport, templateWorkbook, type ImportPreview } from '../logic/importer';
 import { ACTIVITY_LABELS, className, downloadBlob, POSITION_LABELS, safeFile, uid } from '../logic/util';
 import { useData, useStore } from '../store';
+import { DriveSettings } from '../components/DriveUI';
 import type { AppData } from '../types';
 
 const REAL_KEY = 'appdata_real_backup';
@@ -237,17 +238,18 @@ function AdvancedTab() {
 }
 
 export default function SettingsPage() {
-  type T = 'backup' | 'importar' | 'historico' | 'avancado';
+  type T = 'drive' | 'backup' | 'importar' | 'historico' | 'avancado';
   const param = useStore((s) => s.pageParam);
-  const [tab, setTab] = useState<T>((['backup', 'importar', 'historico', 'avancado'] as T[]).includes(param as T) ? (param as T) : 'backup');
-  useEffect(() => { if (param && ['backup', 'importar', 'historico', 'avancado'].includes(param)) setTab(param as T); }, [param]);
+  const [tab, setTab] = useState<T>((['drive', 'backup', 'importar', 'historico', 'avancado'] as T[]).includes(param as T) ? (param as T) : 'drive');
+  useEffect(() => { if (param && ['drive', 'backup', 'importar', 'historico', 'avancado'].includes(param)) setTab(param as T); }, [param]);
   return (
     <>
-      <PageHeader title="Configurações e backups" subtitle="Backup e restauração, importação de planilhas, histórico de versões da grade e dados de demonstração." />
+      <PageHeader title="Configurações e backups" subtitle="Google Drive, backup e restauração, importação de planilhas, histórico de versões da grade e dados de demonstração." />
       <Tabs value={tab} onChange={setTab} items={[
-        { id: 'backup', label: 'Backup e armazenamento' }, { id: 'importar', label: 'Importar planilha' },
+        { id: 'drive', label: '☁ Google Drive' }, { id: 'backup', label: 'Backup e armazenamento' }, { id: 'importar', label: 'Importar planilha' },
         { id: 'historico', label: 'Histórico de versões' }, { id: 'avancado', label: 'Outras opções' },
       ]} />
+      {tab === 'drive' && <DriveSettings />}
       {tab === 'backup' && <BackupTab />}
       {tab === 'importar' && <ImportTab />}
       {tab === 'historico' && <HistoryTab />}
