@@ -87,16 +87,13 @@ export function demoData(): AppData {
   const initial = tardeClasses.filter((c) => gradeNum(c.gradeId) <= 5);
   const finals = tardeClasses.filter((c) => gradeNum(c.gradeId) >= 6);
   for (const c of initial) {
-    const g = gradeNum(c.gradeId);
     const reg = T([tarde.id], [POL]);
-    const base = g === 1 ? 22 : g === 4 ? 17 : 23;
+    const base = c.weeklyLessons - 7; // regente + Ed. Física (3) + Arte (2) + Inglês (2)
     A(c.id, reg, POL, base);
     A(c.id, EF3, EF, 3, 1);
     A(c.id, AR2, ART, 2);
     A(c.id, IN1, ING, 2);
-    if (g === 1) A(c.id, LE2, LEI, 1);
     R(reg, 'HL', tarde.id, 1, { position: 'inicio_ou_fim_periodo' });
-    if (g === 4) c.freePosition = 'fim';
   }
   const groups: [string, number, typeof finals[]][] = [
     [POR, 6, [finals.slice(0, 3), finals.slice(3, 6), finals.slice(6)]],

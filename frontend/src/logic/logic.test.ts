@@ -51,11 +51,11 @@ describe('estrutura inicial', () => {
     const m = d.classes.filter((c) => c.periodId === 'per_manha');
     const t = d.classes.filter((c) => c.periodId === 'per_tarde');
     expect(m).toHaveLength(15);
-    expect(t).toHaveLength(15);
+    expect(t.map((c) => c.name)).toEqual(['4º C', '5º A', '5º B', '5º C', '6º A', '6º B', '6º C', '7º A', '8º A', '8º B', '8º C', '9º A', '9º B', '9º C']);
+    expect(t.every((c) => c.weeklyLessons === 30)).toBe(true);
     expect(m.filter((c) => c.weeklyLessons === 40)).toHaveLength(13);
     expect(m.filter((c) => c.weeklyLessons === 27).map((c) => c.name)).toEqual(['4º A', '4º B']);
-    expect(t.find((c) => c.weeklyLessons === 24)?.name).toBe('4º A');
-    expect(d.pending).toHaveLength(2);
+    expect(d.pending).toHaveLength(0);
     expect(d.periods[0].slots).toHaveLength(8);
     expect(d.periods[1].slots).toHaveLength(6);
     expect(d.periods.every((p) => p.slots.every((s) => s.start === '' && s.end === ''))).toBe(true);
@@ -157,7 +157,7 @@ describe('verificações prévias', () => {
   it('estrutura inicial: só pendências, nenhum erro impeditivo inventado', () => {
     const issues = checkData(initialData());
     expect(issues.filter(isBlocking)).toEqual([]);
-    expect(issues.some((i) => /quantidade de turmas pendente/.test(i.message))).toBe(true);
+    expect(issues.some((i) => /sem horário de início\/término/.test(i.message))).toBe(true);
   });
   it('detecta professor fora do período, matriz excedente e aulas que não cabem', () => {
     const { data } = tiny();
@@ -189,7 +189,7 @@ describe('consistência entre módulos', () => {
     expect(data.schedules[0].entries).toHaveLength(0);
     const d2 = initialData();
     deleteClasses(d2, new Set([d2.classes[0].id]));
-    expect(d2.classes).toHaveLength(29);
+    expect(d2.classes).toHaveLength(28);
     deletePeriod(d2, 'per_manha');
     expect(d2.classes.every((c) => c.periodId === 'per_tarde')).toBe(true);
   });
@@ -215,7 +215,7 @@ describe('payload para o motor', () => {
   });
   it('gera o problema da demonstração para o teste integrado do backend', () => {
     const p = buildProblem(demoData(), { strategies: ['equilibrada'], timeLimit: 30, locks: [] });
-    expect(p.classes).toHaveLength(30);
+    expect(p.classes).toHaveLength(29);
     const out = resolve(here, '../../../backend/tests/data/demo_problem.json');
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify(p));
@@ -242,7 +242,7 @@ describe('importação de planilhas', () => {
       wb.Sheets[name] = XLSX.utils.aoa_to_sheet(rows);
     };
     put('Disciplinas', [['Nome', 'Sigla', 'Cor'], ['Matemática', 'MAT', '#123456'], ['Matemática', 'MAT', ''], ['Arte', 'ART', 'azul']]);
-    put('Turmas', [['Período', 'Ano/Série', 'Turma', 'Aulas semanais', 'Aulas diárias (máx.)'], ['Tarde', '2º ano', 'A', 30, ''], ['Tarde', '1º ano', 'A', 30, ''], ['Noite', '1º ano', 'A', 30, '']]);
+    put('Turmas', [['Período', 'Ano/Série', 'Turma', 'Aulas semanais', 'Aulas diárias (máx.)'], ['Tarde', '2º ano', 'A', 30, ''], ['Tarde', '5º ano', 'A', 30, ''], ['Noite', '1º ano', 'A', 30, '']]);
     put('Professores', [['Nome', 'Disciplinas', 'Períodos', 'Dias de trabalho', 'Carga total', 'Aulas regulares', 'H.A.', 'CCH', 'HL'], ['Prof. Teste', 'Matemática', 'Tarde', 'Seg;Ter;Qua', 20, 18, 2, '', ''], ['Sem Período', 'Arte', '', '', '', '', '', '', '']]);
     put('Atribuições', [['Professor', 'Período', 'Turma', 'Disciplina', 'Aulas semanais', 'Máx. por dia'], ['Prof. Teste', 'Tarde', '2º A', 'Matemática', 5, 2], ['Desconhecido', 'Tarde', '1º A', 'Matemática', 5, '']]);
     const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
