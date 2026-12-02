@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ConfirmHost } from './components/ui';
 import { servedLocally } from './logic/api';
+import { CloudBanner, CloudConflictModal, CloudSidebarStatus } from './components/CloudUI';
+import { initCloud, useCloud } from './cloudSync';
 import { useStore, type PageId } from './store';
 import Dashboard from './pages/Dashboard';
 import SchoolPage from './pages/SchoolPage';
@@ -60,9 +62,10 @@ export default function App() {
   const isDemo = useStore((s) => s.data.isDemo);
   const school = useStore((s) => s.data.school.name);
   const [menuOpen, setMenuOpen] = useState(false);
+  const cloudLinked = useCloud((s) => s.linked);
 
   useEffect(() => {
-    init();
+    init().then(initCloud);
   }, [init]);
 
   if (!loaded) return <div className="loading">Carregando dados salvos…</div>;
@@ -102,7 +105,8 @@ export default function App() {
           <div className={'save-state ' + saveState}>
             {saveState === 'salvando' ? 'Salvando…' : saveState === 'erro' ? '⚠ Erro ao salvar' : `✓ Salvo${savedAt ? ' às ' + new Date(savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}`}
           </div>
-          <div>Os dados ficam armazenados <b>somente neste navegador e neste computador</b>{!servedLocally() && <> (nesta versão online, separados dos dados da versão local)</>}. Faça backups regularmente.</div>
+          <CloudSidebarStatus />
+          <div>{cloudLinked ? 'Os dados ficam salvos online e também neste navegador.' : <>Os dados ficam só neste navegador{!servedLocally() && <> (versão online)</>}. Entre com e-mail e senha para salvá-los online, ou faça backups regularmente.</>}</div>
         </div>
       </aside>
       <div className="main">
@@ -116,6 +120,7 @@ export default function App() {
             <button className="btn small" onClick={() => go('configuracoes', 'avancado')}>Voltar aos dados reais</button>
           </div>
         )}
+        <CloudBanner />
         {loadError && <div className="demo-banner erro">Não foi possível ler os dados salvos: {loadError}. Verifique se o navegador permite armazenamento local.</div>}
         <main className="content">
           <Page id={page} />
@@ -127,6 +132,7 @@ export default function App() {
           <div key={t.id} className={'toast ' + t.kind} onClick={() => dismiss(t.id)}>{t.text}</div>
         ))}
       </div>
+      <CloudConflictModal />
       <ConfirmHost />
     </div>
   );

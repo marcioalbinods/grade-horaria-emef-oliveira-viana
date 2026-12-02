@@ -36,6 +36,16 @@ se o navegador pedir, permita o acesso à rede local. Os dados da versão online
 pelo `iniciar` ficam separados (cada endereço tem seu próprio armazenamento); use backup e
 restauração para levá-los de uma para a outra.
 
+### Salvar online (qualquer computador ou navegador)
+
+Em **Configurações e backups → ☁ Salvar online**, crie uma conta com e-mail e senha (na primeira vez) ou entre
+com a conta já criada. A partir daí, cada alteração é salva automaticamente online (banco de dados Supabase,
+projeto `grade-horaria-emef`). Em qualquer computador ou navegador, entre com o **mesmo e-mail e senha** para
+usar os mesmos dados; depois do primeiro acesso, o navegador lembra a conta. Se dois computadores alterarem ao
+mesmo tempo, o sistema não grava um por cima do outro: mostra as duas versões e pergunta qual manter.
+Cada conta só acessa os próprios dados (regras de segurança no banco). No plano gratuito do Supabase, o banco
+é pausado após 7 dias sem uso; os dados não se perdem e ele é reativado no painel do Supabase.
+
 Quer só conhecer? Em **Configurações e backups → Outras opções → Carregar demonstração** há uma
 escola **fictícia** completa. Seus dados reais ficam guardados e voltam com "Voltar aos dados reais".
 
@@ -109,6 +119,7 @@ e2e/       teste de ponta a ponta no navegador (Playwright)
 cd frontend && npm install && npm test          # 26 testes da lógica (conflitos, métricas, importação, relatórios…)
 cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # motor + API
 node e2e/e2e.cjs http://127.0.0.1:8000/          # com o servidor rodando
+node e2e/nuvem.cjs http://127.0.0.1:8000/        # salvamento online (Supabase simulado)
 ```
 
 Os testes do motor usam dados **fictícios** e um **validador independente** (que não usa o código do

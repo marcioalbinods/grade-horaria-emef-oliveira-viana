@@ -217,4 +217,6 @@ export interface AppData {
   isDemo: boolean;
   lastBackup: string | null;
   updatedAt: string;
+  /** true enquanto ninguém editou estes dados (estrutura inicial recém-criada neste navegador). */
+  pristine?: boolean;
 }
