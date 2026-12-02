@@ -36,6 +36,16 @@ se o navegador pedir, permita o acesso à rede local. Os dados da versão online
 pelo `iniciar` ficam separados (cada endereço tem seu próprio armazenamento); use backup e
 restauração para levá-los de uma para a outra.
 
+### Salvar no Google Drive
+
+Em **Configurações e backups → ☁ Google Drive**, clique em **Conectar ao Google Drive** e escolha a conta
+Google da escola. A partir daí, cada alteração é salva automaticamente no arquivo `grade-horaria-emef.json`
+do Drive dessa conta. Em outro computador ou navegador, conecte com a **mesma conta** para usar os mesmos dados.
+Se dois computadores alterarem ao mesmo tempo, o sistema não grava um por cima do outro: mostra as duas
+versões e pergunta qual manter. O sistema só tem acesso aos arquivos que ele mesmo cria no Drive.
+
+Configuração (uma única vez, por quem administra o sistema) — veja [docs/configurar-google-drive.md](docs/configurar-google-drive.md).
+
 Quer só conhecer? Em **Configurações e backups → Outras opções → Carregar demonstração** há uma
 escola **fictícia** completa. Seus dados reais ficam guardados e voltam com "Voltar aos dados reais".
 
@@ -109,6 +119,7 @@ e2e/       teste de ponta a ponta no navegador (Playwright)
 cd frontend && npm install && npm test          # 26 testes da lógica (conflitos, métricas, importação, relatórios…)
 cd backend && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q   # motor + API
 node e2e/e2e.cjs http://127.0.0.1:8000/          # com o servidor rodando
+node e2e/drive.cjs http://127.0.0.1:8000/        # sincronização com o Google Drive (Google simulado)
 ```
 
 Os testes do motor usam dados **fictícios** e um **validador independente** (que não usa o código do

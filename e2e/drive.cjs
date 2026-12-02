@@ -52,13 +52,14 @@ async function computer(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   await ctx.addInitScript(() => localStorage.setItem('grade-drive-client-id', '123-teste.apps.googleusercontent.com'));
   await ctx.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: GIS }));
-  await ctx.route('https://www.googleapis.com/**', driveRoute);
+  const net = { offline: false };
+  await ctx.route('https://www.googleapis.com/**', (r) => (net.offline ? r.abort('internetdisconnected') : driveRoute(r)));
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   await page.goto(URL);
   await page.waitForSelector('text=Painel');
-  return { ctx, page };
+  return { ctx, page, net };
 }
 const nav = (page, l) => page.locator('nav').getByRole('button', { name: l }).click();
 async function setWeekly(page, turma, value) {
@@ -113,15 +114,22 @@ const classIn = (d, name) => d.classes.find((c) => c.name === name && c.periodId
   ok(await weekly(A.page, '2º A') === '35', 'A recebeu a alteração de B automaticamente');
 
   console.log('5. Alterações simultâneas: nada é sobrescrito sem perguntar');
-  await setWeekly(B.page, '3º A', 34);
+  A.net.offline = true; // computador A sem internet
+  await setWeekly(A.page, '3º B', 33);
+  await A.page.waitForSelector('.drive-status.err', { timeout: 10000 });
+  ok(true, 'sem internet: A avisa que não conseguiu salvar no Drive (dados ficam no navegador)');
+  await setWeekly(B.page, '3º A', 34); // enquanto isso, B altera
   await B.page.waitForTimeout(2500);
-  await setWeekly(A.page, '3º B', 33); // A ainda não sabe da alteração de B
+  ok(classIn(driveData(), '3º A') === 34, 'alteração de B no Drive');
+  A.net.offline = false; // a internet volta e A faz outra alteração
+  await setWeekly(A.page, '3º C', 32);
   await A.page.waitForSelector('text=Existem duas versões diferentes dos dados', { timeout: 10000 });
-  ok(classIn(driveData(), '3º A') === 34, 'o Drive manteve a versão de B (não foi sobrescrito)');
+  ok(classIn(driveData(), '3º A') === 34 && classIn(driveData(), '3º B') !== 33, 'o Drive não foi sobrescrito: o sistema perguntou');
+  await A.page.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/conflito-a.png' : '/dev/null' }).catch(() => {});
   await A.page.getByRole('button', { name: 'Manter os dados deste computador' }).click();
   await A.page.locator('.modal-foot').getByRole('button', { name: 'Confirmar' }).click();
   await waitSynced(A.page);
-  ok(classIn(driveData(), '3º B') === 33, 'após escolher, o Drive recebeu a versão de A');
+  ok(classIn(driveData(), '3º B') === 33 && classIn(driveData(), '3º C') === 32, 'após escolher, o Drive recebeu a versão de A');
 
   console.log('6. Ao reabrir o navegador, pede para conectar antes de continuar');
   await A.page.reload();
