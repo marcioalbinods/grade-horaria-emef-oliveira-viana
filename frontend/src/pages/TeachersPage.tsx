@@ -103,26 +103,50 @@ function Assignments({ t }: { t: Teacher }) {
   const mine = data.assignments.filter((a) => teachesIn(a, t.id));
   const [periodId, setPeriod] = useState(t.periodIds[0] ?? '');
   const [gradeId, setGrade] = useState('');
-  const [classId, setClass] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
   const [subjectId, setSubject] = useState(t.subjectIds[0] ?? '');
   const [lessons, setLessons] = useState<number | null>(null);
-  useEffect(() => { setPeriod(t.periodIds[0] ?? ''); setSubject(t.subjectIds[0] ?? ''); setClass(''); setGrade(''); }, [t.id, t.periodIds, t.subjectIds]);
-  const classes = sortedClasses(data).filter((c) => c.periodId === periodId && (!gradeId || c.gradeId === gradeId));
-  const existing = data.assignments.find((a) => a.classId === classId && a.subjectId === subjectId);
+  useEffect(() => { setPeriod(t.periodIds[0] ?? ''); setSubject(t.subjectIds[0] ?? ''); setPicked([]); setGrade(''); }, [t.id, t.periodIds, t.subjectIds]);
+  const classes = sortedClasses(data).filter((c) => (periodId ? c.periodId === periodId : t.periodIds.includes(c.periodId)) && (!gradeId || c.gradeId === gradeId));
+  const rowOf = (cid: string) => data.assignments.find((a) => a.classId === cid && a.subjectId === subjectId);
+  const visibleIds = classes.map((c) => c.id);
+  const sel = picked.filter((id) => visibleIds.includes(id));
+  // turmas marcadas sem quantidade possível (campo vazio e disciplina fora da matriz da turma)
+  const noQty = sel.filter((cid) => !lessons && !rowOf(cid)?.lessons);
+  const canAdd = !!subjectId && sel.length > 0 && noQty.length === 0;
+  const toggle = (cid: string, v: boolean) => setPicked((xs) => (v ? [...xs.filter((x) => x !== cid), cid] : xs.filter((x) => x !== cid)));
   const add = async () => {
-    if (!classId || !subjectId || !lessons) return;
-    if (existing && existing.teacherId !== t.id) {
-      const other = data.teachers.find((x) => x.id === existing.teacherId);
-      const ok = await confirmDialog('Disciplina já atribuída',
-        <>Na matriz da turma, esta disciplina está {other ? <>com <b>{other.name}</b></> : 'sem professor'} ({existing.lessons} aulas). Deseja atribuí-la a <b>{t.name}</b> com {lessons} aulas? (Para dividir a disciplina entre dois professores, cancele e adicione outra linha na Matriz curricular.)</>);
+    if (!canAdd) return;
+    const cname = (cid: string) => className(data, data.classes.find((c) => c.id === cid));
+    const taken = sel.map((cid) => ({ cid, row: rowOf(cid) })).filter((x) => x.row && x.row.teacherId && x.row.teacherId !== t.id);
+    if (taken.length) {
+      const ok = await confirmDialog('Disciplina já atribuída a outro professor',
+        <>
+          <p>Nestas turmas a disciplina já está com outro professor:</p>
+          <ul>{taken.map((x) => <li key={x.cid}><b>{cname(x.cid)}</b>: {data.teachers.find((y) => y.id === x.row!.teacherId)?.name ?? '—'} ({x.row!.lessons} aulas)</li>)}</ul>
+          <p>Deseja passá-las para <b>{t.name}</b>? (Para dividir a disciplina entre dois professores, cancele e adicione outra linha na Matriz curricular.)</p>
+        </>);
       if (!ok) return;
-      update((d) => { const a = d.assignments.find((x) => x.id === existing.id)!; a.teacherId = t.id; a.lessons = lessons; linkTeacherSubject(d, t.id, subjectId); });
-    } else if (existing) {
-      update((d) => { d.assignments.find((x) => x.id === existing.id)!.lessons = lessons; });
-      toast('Atribuição já existia: quantidade de aulas atualizada.');
-    } else {
-      update((d) => { d.assignments.push({ id: uid('atr'), classId, subjectId, teacherId: t.id, lessons, maxPerDay: null, double: 'indiferente' }); linkTeacherSubject(d, t.id, subjectId); });
     }
+    let created = 0, linked = 0, updated = 0;
+    update((d) => {
+      for (const cid of sel) {
+        const ex = d.assignments.find((a) => a.classId === cid && a.subjectId === subjectId);
+        if (ex) {
+          if (ex.teacherId === t.id) updated++; else linked++;
+          ex.teacherId = t.id;
+          if (ex.coTeacherId === t.id) ex.coTeacherId = null;
+          if (lessons) ex.lessons = lessons;
+        } else {
+          d.assignments.push({ id: uid('atr'), classId: cid, subjectId, teacherId: t.id, lessons: lessons!, maxPerDay: null, double: 'indiferente' });
+          created++;
+        }
+      }
+      linkTeacherSubject(d, t.id, subjectId);
+    });
+    const parts = [linked && `${linked} turma(s) da matriz vinculada(s)`, created && `${created} atribuição(ões) nova(s)`, updated && `${updated} já era(m) deste professor${lessons ? ' (aulas atualizadas)' : ''}`].filter(Boolean);
+    toast(`Atribuição concluída: ${parts.join(', ')}.`);
+    setPicked([]);
     setLessons(null);
   };
   const total = mine.reduce((s, a) => s + a.lessons, 0);
@@ -167,25 +191,54 @@ function Assignments({ t }: { t: Teacher }) {
             </select>
           </Field>
           <Field label="2. Período">
-            <select className="input" value={periodId} onChange={(e) => { setPeriod(e.target.value); setClass(''); }}>
+            <select className="input" value={periodId} onChange={(e) => setPeriod(e.target.value)}>
+              {t.periodIds.length > 1 && <option value="">Todos os períodos do professor</option>}
               {data.periods.filter((p) => t.periodIds.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </Field>
-          <Field label="3. Ano/série">
-            <select className="input" value={gradeId} onChange={(e) => { setGrade(e.target.value); setClass(''); }}>
+          <Field label="3. Ano/série (filtro)">
+            <select className="input" value={gradeId} onChange={(e) => setGrade(e.target.value)}>
               <option value="">Todos</option>
-              {data.grades.filter((g) => data.classes.some((c) => c.gradeId === g.id && c.periodId === periodId)).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              {data.grades.filter((g) => data.classes.some((c) => c.gradeId === g.id && (periodId ? c.periodId === periodId : t.periodIds.includes(c.periodId)))).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </Field>
-          <Field label="4. Turma">
-            <select className="input" value={classId} onChange={(e) => setClass(e.target.value)}>
-              <option value="">Selecione…</option>
-              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+          <Field label="4. Aulas semanais (por turma)" hint="Em branco: usa a quantidade já cadastrada na matriz de cada turma.">
+            <NumInput value={lessons} min={1} max={60} allowEmpty onChange={setLessons} ariaLabel="Aulas semanais por turma" />
           </Field>
-          <Field label="5. Aulas semanais"><NumInput value={lessons} min={1} max={60} allowEmpty onChange={setLessons} /></Field>
-          <div style={{ alignSelf: 'center' }}><button className="btn primary" disabled={!classId || !subjectId || !lessons} onClick={add}>Adicionar</button></div>
         </div>
+      )}
+      {t.periodIds.length > 0 && data.subjects.length > 0 && (
+        <>
+          <div className="row" style={{ alignItems: 'center', margin: '4px 0 6px' }}>
+            <b>5. Turmas</b>
+            <span className="muted small">({sel.length} marcada(s))</span>
+            <button className="btn small" onClick={() => setPicked((xs) => [...new Set([...xs, ...visibleIds])])} disabled={!classes.length}>Marcar todas</button>
+            <button className="btn small" onClick={() => setPicked([])} disabled={!sel.length}>Desmarcar todas</button>
+          </div>
+          {classes.length === 0 ? <p className="muted small">Nenhuma turma neste filtro.</p> : (
+            <div className="class-picks">
+              {classes.map((c) => {
+                const r = subjectId ? rowOf(c.id) : undefined;
+                const owner = r?.teacherId ? data.teachers.find((x) => x.id === r.teacherId) : null;
+                const info = !subjectId ? '' : !r ? 'não está na matriz' : r.teacherId === t.id ? `${r.lessons} aulas · já é deste professor` : owner ? `${r.lessons} aulas · com ${owner.name}` : `${r.lessons} aulas · sem professor`;
+                return (
+                  <label key={c.id} className={'check class-pick' + (sel.includes(c.id) ? ' on' : '')}>
+                    <input type="checkbox" aria-label={`Turma ${className(data, c)}`} checked={sel.includes(c.id)} onChange={(e) => toggle(c.id, e.target.checked)} />
+                    <span><b>{className(data, c)}</b>{info && <span className={'small ' + (owner && r?.teacherId !== t.id ? 'warn-text' : 'muted')}> — {info}</span>}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+          {noQty.length > 0 && (
+            <p className="err-text small">Informe as aulas semanais: a disciplina ainda não está na matriz de {noQty.map((cid) => className(data, data.classes.find((c) => c.id === cid))).join(', ')}.</p>
+          )}
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="btn primary" disabled={!canAdd} onClick={add}>
+              Adicionar {sel.length > 1 ? `às ${sel.length} turmas` : sel.length === 1 ? 'à turma' : ''}
+            </button>
+          </div>
+        </>
       )}
     </Card>
   );
