@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Card, Empty, PageHeader, Tabs } from '../components/ui';
 import { validateSchedule } from '../logic/conflicts';
-import { ACTIVITY_LABELS, contrastText, entryKey, indexData, sortedClasses } from '../logic/util';
+import { ACTIVITY_LABELS, contrastText, entryKey, indexData, lessonTeachers, sortedClasses } from '../logic/util';
 import { useData, useStore } from '../store';
 import { useScheduleChoice } from './SchedulePages';
 
@@ -22,12 +22,14 @@ export default function OverviewPage() {
   const byCell = new Map<string, typeof sch.entries>();
   for (const e of sch.entries) {
     if (e.periodId !== p.id) continue;
-    const owner = view === 'turmas'
-      ? (e.kind === 'aula' ? ix.assignment.get(e.refId)?.classId : ix.activity.get(e.refId)?.classId)
-      : (e.kind === 'aula' ? ix.assignment.get(e.refId)?.teacherId : ix.activity.get(e.refId)?.teacherId);
-    if (!owner) continue;
-    const k = `${owner}|${e.day}|${e.slot}`;
-    byCell.set(k, [...(byCell.get(k) ?? []), e]);
+    const owners = view === 'turmas'
+      ? [e.kind === 'aula' ? ix.assignment.get(e.refId)?.classId : ix.activity.get(e.refId)?.classId]
+      : e.kind === 'aula' ? lessonTeachers(ix.assignment.get(e.refId)) : [ix.activity.get(e.refId)?.teacherId];
+    for (const owner of owners) {
+      if (!owner) continue;
+      const k = `${owner}|${e.day}|${e.slot}`;
+      byCell.set(k, [...(byCell.get(k) ?? []), e]);
+    }
   }
   const rows = view === 'turmas'
     ? sortedClasses(data).filter((c) => c.periodId === p.id).map((c) => ({ id: c.id, name: c.name, page: 'grade-turma' as const }))
@@ -78,11 +80,11 @@ export default function OverviewPage() {
                       const sub = a ? ix.subject.get(a.subjectId) : undefined;
                       const color = sub?.color ?? '#64748b';
                       const t = a?.teacherId ? ix.teacher.get(a.teacherId) : undefined;
-                      const second = view === 'turmas' ? initials(t?.name ?? '') : ix.cls.get(a?.classId ?? '')?.name ?? '';
+                      const second = view === 'turmas' ? lessonTeachers(a).map((id) => initials(ix.teacher.get(id)?.name ?? '')).join('+') : ix.cls.get(a?.classId ?? '')?.name ?? '';
                       return (
                         <td key={`${d}-${s}`} className={cls}>
                           <div className="oc" style={{ background: color, color: contrastText(color), outline: conflict ? '2px solid #ef4444' : undefined }}
-                            title={`${sub?.name} – ${t?.name ?? 'sem professor'} – ${ix.cls.get(a?.classId ?? '')?.name}`}>
+                            title={`${sub?.name} – ${lessonTeachers(a).map((id) => ix.teacher.get(id)?.name).join(' + ') || t?.name || 'sem professor'} – ${ix.cls.get(a?.classId ?? '')?.name}`}>
                             <b>{sub?.short}</b><span>{second}</span>
                           </div>
                         </td>

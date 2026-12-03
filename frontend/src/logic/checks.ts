@@ -1,7 +1,7 @@
 // Verificações dos dados antes da montagem da grade.
 import type { PageId } from '../store';
 import type { AppData } from '../types';
-import { className, indexData, toMinutes } from './util';
+import { className, indexData, teachesIn, toMinutes } from './util';
 import { jeifInfo } from './jeif';
 import { workloadReport } from './workload';
 
@@ -109,6 +109,15 @@ export function checkData(data: AppData): Issue[] {
       add('cadastro', `${t.name} leciona ${s.name} na turma ${cn} (${p?.name}), mas não está cadastrado(a) para trabalhar nesse período.`,
         `Inclua o período ${p?.name} no cadastro de ${t.name} ou troque o professor.`, 'professores', t.id);
     }
+    if (a.coTeacherId) {
+      const co = ix.teacher.get(a.coTeacherId);
+      if (!co) add('cadastro', `${s.name} na turma ${cn}: o professor da aula compartilhada foi removido.`, undefined, 'matriz', c.id);
+      else if (!co.periodIds.includes(c.periodId)) {
+        const p = ix.period.get(c.periodId);
+        add('cadastro', `${co.name} compartilha ${s.name} na turma ${cn} (${p?.name}), mas não está cadastrado(a) para trabalhar nesse período.`,
+          `Inclua o período ${p?.name} no cadastro de ${co.name} ou troque o professor da aula compartilhada.`, 'professores', co.id);
+      }
+    }
     if (a.maxPerDay != null && a.maxPerDay * D < a.lessons)
       add('matematica', `${s.name} na turma ${cn}: ${a.lessons} aulas com máximo de ${a.maxPerDay} por dia não cabem em ${D} dias.`,
         'Aumente o máximo de aulas por dia.', 'matriz', c.id);
@@ -129,7 +138,7 @@ export function checkData(data: AppData): Issue[] {
     if (!t.name.trim()) add('cadastro', 'Existe professor sem nome.', undefined, 'professores', t.id);
     if (!t.periodIds.length) add('cadastro', `${t.name} não possui período de trabalho.`, 'Informe em qual período o professor trabalha.', 'professores', t.id);
     if (!t.availability.workDays.length) add('cadastro', `${t.name} não possui dias de trabalho.`, undefined, 'disponibilidade', t.id);
-    const mine = data.assignments.filter((a) => a.teacherId === t.id);
+    const mine = data.assignments.filter((a) => teachesIn(a, t.id));
     const acts = data.activities.filter((r) => r.teacherId === t.id && r.inGrid);
     const lessons = mine.reduce((s, a) => s + a.lessons, 0);
     const need = lessons + acts.reduce((s, r) => s + r.qty, 0);

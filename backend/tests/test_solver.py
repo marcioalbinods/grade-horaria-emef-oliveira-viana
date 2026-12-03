@@ -337,3 +337,44 @@ def test_jeif_blocked_counted_in_precheck():
     b.p["assignments"][2]["lessons"] = 14  # J2: 14 + 8 = 22 > 30 - 12 = 18 horários
     issues = precheck(ProblemIn.model_validate(b.build()))
     assert any(i.category == "matematica" and "Prof. JEIF II" in i.message for i in issues)
+
+
+# ------------------------------------------------------- aula compartilhada
+def test_shared_lesson_occupies_both_teachers():
+    """2 aulas de Inglês compartilhadas (regente + professor de Inglês) em duas turmas:
+    o professor de Inglês nunca pode estar nas duas ao mesmo tempo nem fora da disponibilidade."""
+    b = SchoolBuilder()
+    b.p["days"] = ["Segunda", "Terça"]
+    b.cls("A", "4º C", "T", 12)
+    b.cls("B", "5º A", "T", 12)
+    b.teacher("RA", "Regente A", ["T"])
+    b.teacher("RB", "Regente B", ["T"])
+    b.teacher("IN", "Prof. Inglês", ["T"], unavailable=[["T", 0, s] for s in range(6)])  # só terça
+    b.assign("A", "RA", "POL", 10)
+    b.assign("A", "RA", "INGC", 2, coTeacherId="IN")
+    b.assign("B", "RB", "POL", 10)
+    b.assign("B", "RB", "INGC", 2, coTeacherId="IN")
+    p = b.build()
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    a_shared = {a["id"] for a in p["assignments"] if a.get("coTeacherId")}
+    slots = [(e["day"], e["slot"]) for e in res["entries"] if e["refId"] in a_shared]
+    assert len(slots) == 4 and len(set(slots)) == 4  # nunca duas turmas no mesmo horário
+    assert all(d == 1 for d, _ in slots)  # só na terça (disponibilidade do professor de Inglês)
+
+
+def test_shared_lesson_overload_detected():
+    """Professor de Inglês com aulas próprias lotando a terça + aulas compartilhadas: impossível."""
+    b = SchoolBuilder()
+    b.p["days"] = ["Segunda"]
+    b.cls("A", "4º C", "T", 6)
+    b.cls("B", "6º A", "T", 6)
+    b.teacher("RA", "Regente A", ["T"])
+    b.teacher("IN", "Prof. Inglês", ["T"])
+    b.teacher("X", "Prof. X", ["T"])
+    b.assign("A", "RA", "POL", 4)
+    b.assign("A", "RA", "INGC", 2, coTeacherId="IN")
+    b.assign("B", "IN", "ING", 5)
+    b.assign("B", "X", "MAT", 1)
+    issues = precheck(ProblemIn.model_validate(b.build()))
+    assert any(i.category == "matematica" and "Prof. Inglês" in i.message for i in issues)  # 7 aulas em 6 horários

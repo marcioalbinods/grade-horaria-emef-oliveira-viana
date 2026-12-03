@@ -3,7 +3,7 @@ import type { AppData, Entry, Schedule } from '../types';
 import { CATEGORY_LABELS, checkData } from './checks';
 import { validateSchedule } from './conflicts';
 import { computeMetrics } from './metrics';
-import { ACTIVITY_LABELS, className, indexData, slotTime, sortedClasses } from './util';
+import { ACTIVITY_LABELS, className, indexData, lessonTeachers, slotTime, sortedClasses, teachesIn } from './util';
 import { fmtNumber, workloadReport } from './workload';
 import { jeifInfo, jeifLabel } from './jeif';
 
@@ -68,7 +68,7 @@ export function buildReport(data: AppData, schedule: Schedule | null, id: string
             if (lesson) {
               const a = ix.assignment.get(lesson.refId)!;
               const sub = ix.subject.get(a.subjectId);
-              row.push(`${sub?.name ?? '?'}\n${a.teacherId ? ix.teacher.get(a.teacherId)?.name ?? '' : 'sem professor'}`);
+              row.push(`${sub?.name ?? '?'}\n${a.teacherId ? lessonTeachers(a).map((id) => ix.teacher.get(id)?.name ?? '').join(' + ') : 'sem professor'}`);
               col.push(sub?.color ?? null);
             } else if (act) {
               const r = ix.activity.get(act.refId)!;
@@ -106,14 +106,14 @@ export function buildReport(data: AppData, schedule: Schedule | null, id: string
           const rows: (string | number)[][] = [];
           const colors: (string | null)[][] = [];
           const span = days.map((_, d) => {
-            const sl = entries.filter((e) => e.day === d && e.periodId === pid && entryTeacher(ix, e) === t.id).map((e) => e.slot);
+            const sl = entries.filter((e) => e.day === d && e.periodId === pid && entryTeachers(ix, e).includes(t.id)).map((e) => e.slot);
             return sl.length ? [Math.min(...sl), Math.max(...sl)] : null;
           });
           p.slots.forEach((_, sIdx) => {
             const row: (string | number)[] = [`${sIdx + 1}ª`, slotTime(p, sIdx)];
             const col: (string | null)[] = [null, null];
             days.forEach((_, d) => {
-              const e = entries.find((x) => x.day === d && x.slot === sIdx && x.periodId === pid && entryTeacher(ix, x) === t.id);
+              const e = entries.find((x) => x.day === d && x.slot === sIdx && x.periodId === pid && entryTeachers(ix, x).includes(t.id));
               if (!e) {
                 const sp = span[d];
                 row.push(jf.blocked.has(`${pid}|${d}|${sIdx}`) ? 'JEIF' : sp && sIdx > sp[0] && sIdx < sp[1] ? 'Janela' : '');
@@ -150,7 +150,7 @@ export function buildReport(data: AppData, schedule: Schedule | null, id: string
           head: ['Disciplina', 'Professor', 'Aulas', ...days],
           rows: asg.map((a) => [
             ix.subject.get(a.subjectId)?.name ?? '?',
-            a.teacherId ? ix.teacher.get(a.teacherId)?.name ?? '?' : '(sem professor)',
+            a.teacherId ? lessonTeachers(a).map((id) => ix.teacher.get(id)?.name ?? '?').join(' + ') : '(sem professor)',
             a.lessons,
             ...days.map((_, d) => entries.filter((e) => e.kind === 'aula' && e.refId === a.id && e.day === d).length),
           ]),
@@ -179,7 +179,7 @@ export function buildReport(data: AppData, schedule: Schedule | null, id: string
         title: 'Quantidade de aulas por professor',
         head: ['Professor', 'Aulas declaradas', 'Aulas atribuídas', 'Aulas na grade', 'Turmas atendidas'],
         rows: sortedTeachers(data).map((t) => {
-          const mine = data.assignments.filter((a) => a.teacherId === t.id);
+          const mine = data.assignments.filter((a) => teachesIn(a, t.id));
           return [
             t.name, t.workload.regular ?? '—', mine.reduce((s, a) => s + a.lessons, 0),
             schedule ? metrics?.teachers.get(t.id)?.lessons ?? 0 : '—',
@@ -261,8 +261,10 @@ function sortedTeachers(data: AppData) {
   return [...data.teachers].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-export function entryTeacher(ix: ReturnType<typeof indexData>, e: Entry): string | null {
-  return e.kind === 'aula' ? ix.assignment.get(e.refId)?.teacherId ?? null : ix.activity.get(e.refId)?.teacherId ?? null;
+export function entryTeachers(ix: ReturnType<typeof indexData>, e: Entry): string[] {
+  if (e.kind === 'aula') return lessonTeachers(ix.assignment.get(e.refId));
+  const r = ix.activity.get(e.refId);
+  return r ? [r.teacherId] : [];
 }
 export function entryClass(ix: ReturnType<typeof indexData>, e: Entry): string | null {
   return e.kind === 'aula' ? ix.assignment.get(e.refId)?.classId ?? null : ix.activity.get(e.refId)?.classId ?? null;

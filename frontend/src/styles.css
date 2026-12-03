@@ -294,3 +294,8 @@ details summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
   .print-break { break-after: page; }
   table.sched { min-width: 0; }
 }
+
+/* matriz curricular: caixas de seleção legíveis */
+.matrix-tbl td:nth-child(1) select { min-width: 170px; }
+.matrix-tbl td:nth-child(2) select { min-width: 250px; }
+.matrix-tbl td:nth-child(5) select { min-width: 130px; }

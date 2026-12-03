@@ -1,7 +1,7 @@
 // Validação de uma grade (gerada ou editada manualmente) contra os dados atuais.
 import type { AppData, Entry } from '../types';
 import { jeifInfo, type JeifInfo } from './jeif';
-import { className, entryKey, indexData, periodOverlaps, type DataIndex } from './util';
+import { className, entryKey, indexData, lessonTeachers, periodOverlaps, type DataIndex } from './util';
 
 export interface Violation {
   severity: 'conflito' | 'pendencia';
@@ -13,6 +13,7 @@ export interface EntryInfo {
   e: Entry;
   key: string;
   teacherId: string | null;
+  teacherIds: string[]; // inclui o professor da aula compartilhada
   classId: string | null; // turma ocupada (aula ou atividade vinculada)
   isLesson: boolean;
   label: string;
@@ -24,13 +25,13 @@ export function describeEntry(data: AppData, ix: DataIndex, e: Entry): EntryInfo
     const s = a ? ix.subject.get(a.subjectId) : undefined;
     const c = a ? ix.cls.get(a.classId) : undefined;
     return {
-      e, key: entryKey(e), teacherId: a?.teacherId ?? null, classId: a?.classId ?? null, isLesson: true,
+      e, key: entryKey(e), teacherId: a?.teacherId ?? null, teacherIds: lessonTeachers(a), classId: a?.classId ?? null, isLesson: true,
       label: a ? `${s?.name ?? '?'} – ${className(data, c)}` : 'Aula removida',
     };
   }
   const r = ix.activity.get(e.refId);
   return {
-    e, key: entryKey(e), teacherId: r?.teacherId ?? null, classId: r?.classId ?? null, isLesson: false,
+    e, key: entryKey(e), teacherId: r?.teacherId ?? null, teacherIds: r?.teacherId ? [r.teacherId] : [], classId: r?.classId ?? null, isLesson: false,
     label: r ? r.label || r.type : 'Atividade removida',
   };
 }
@@ -74,8 +75,8 @@ export function validateSchedule(data: AppData, entries: Entry[]): Violation[] {
       const k = `${inf.classId}|${e.day}|${e.slot}`;
       classOcc.set(k, [...(classOcc.get(k) ?? []), inf]);
     }
-    if (inf.teacherId) {
-      const k = `${inf.teacherId}|${e.periodId}|${e.day}|${e.slot}`;
+    for (const tid of inf.teacherIds) {
+      const k = `${tid}|${e.periodId}|${e.day}|${e.slot}`;
       teacherOcc.set(k, [...(teacherOcc.get(k) ?? []), inf]);
     }
   }
@@ -109,8 +110,8 @@ export function validateSchedule(data: AppData, entries: Entry[]): Violation[] {
           out.push({ severity: 'conflito', message: `${r.label} de ${tName(r.teacherId)} deve ficar no meio do período.`, entries: [inf.key] });
       }
     }
-    if (inf.teacherId) {
-      const t = ix.teacher.get(inf.teacherId);
+    for (const tid of inf.teacherIds) {
+      const t = ix.teacher.get(tid);
       if (!t) continue;
       const av = t.availability;
       const msgs: string[] = [];
@@ -136,11 +137,11 @@ export function validateSchedule(data: AppData, entries: Entry[]): Violation[] {
         entries: list.map((x) => x.key),
       });
     }
-  for (const [, list] of teacherOcc)
+  for (const [k, list] of teacherOcc)
     if (list.length > 1)
       out.push({
         severity: 'conflito',
-        message: `${tName(list[0].teacherId)} está em ${list.length} lugares ao mesmo tempo (${where(list[0].e)}): ${list.map((x) => x.label).join('; ')}.`,
+        message: `${tName(k.split('|')[0])} está em ${list.length} lugares ao mesmo tempo (${where(list[0].e)}): ${list.map((x) => x.label).join('; ')}.`,
         entries: list.map((x) => x.key),
       });
   const overlaps = periodOverlaps(data.periods);
@@ -201,7 +202,7 @@ export function validateSchedule(data: AppData, entries: Entry[]): Violation[] {
       const a = ix.assignment.get(e.refId)!;
       byAssignDay.set(`${a.id}|${e.day}`, [...(byAssignDay.get(`${a.id}|${e.day}`) ?? []), inf]);
       byClassDay.set(`${a.classId}|${e.day}`, [...(byClassDay.get(`${a.classId}|${e.day}`) ?? []), inf]);
-      if (a.teacherId) lessonsTeacherDay.set(`${a.teacherId}|${e.day}`, [...(lessonsTeacherDay.get(`${a.teacherId}|${e.day}`) ?? []), inf]);
+      for (const tid of lessonTeachers(a)) lessonsTeacherDay.set(`${tid}|${e.day}`, [...(lessonsTeacherDay.get(`${tid}|${e.day}`) ?? []), inf]);
       countA.set(a.id, (countA.get(a.id) ?? 0) + 1);
     } else {
       byActDay.set(`${e.refId}|${e.day}`, [...(byActDay.get(`${e.refId}|${e.day}`) ?? []), inf]);

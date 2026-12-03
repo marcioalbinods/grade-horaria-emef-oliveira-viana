@@ -59,6 +59,15 @@ def validate(problem: dict, entries: list[dict]) -> list[str]:
             a_day[(a["id"], d)] += 1
             les_day_teacher[(t["id"], d)] += 1
             les_slot_teacher.add((t["id"], pid, d, s))
+            co = teachers.get(a.get("coTeacherId")) if a.get("coTeacherId") else None
+            if co is not None and co["id"] != t["id"]:
+                # aula compartilhada: o segundo professor também fica ocupado neste horário
+                if pid not in co["periodIds"] or d not in co["workDays"] or [pid, d, s] in [list(u) for u in co.get("unavailable", [])] \
+                        or [pid, d, s] in [list(u) for u in co.get("jeifBlocked", [])]:
+                    errs.append(f"{co['name']} (aula compartilhada) alocado em horário indisponível ({pid},{d},{s})")
+                teacher_occ[(co["id"], pid, d, s)].append(e)
+                les_day_teacher[(co["id"], d)] += 1
+                les_slot_teacher.add((co["id"], pid, d, s))
         else:
             r = acts.get(e["refId"])
             if r is None:

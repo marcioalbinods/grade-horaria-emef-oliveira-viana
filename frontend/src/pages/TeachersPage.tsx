@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card, Check, confirmDialog, Empty, Field, NumInput, PageHeader, TextInput } from '../components/ui';
 import { newTeacher } from '../logic/defaults';
 import { deleteAssignments, deleteTeacher } from '../logic/mutations';
-import { className, sortedClasses, uid } from '../logic/util';
+import { className, sortedClasses, teachesIn, uid } from '../logic/util';
 import { useData, useStore } from '../store';
 import type { Teacher } from '../types';
 import { linkTeacherSubject } from './MatrixPage';
@@ -79,7 +79,7 @@ function PeriodQuestion({ t }: { t: Teacher }) {
 function Assignments({ t }: { t: Teacher }) {
   const data = useData();
   const { update, toast } = useStore();
-  const mine = data.assignments.filter((a) => a.teacherId === t.id);
+  const mine = data.assignments.filter((a) => teachesIn(a, t.id));
   const [periodId, setPeriod] = useState(t.periodIds[0] ?? '');
   const [gradeId, setGrade] = useState('');
   const [classId, setClass] = useState('');
@@ -119,10 +119,13 @@ function Assignments({ t }: { t: Teacher }) {
                   <tr key={a.id}>
                     <td>{p?.name}{p && !t.periodIds.includes(p.id) && <Badge kind="erro">fora do período</Badge>}</td>
                     <td>{className(data, c)}</td>
-                    <td>{data.subjects.find((s) => s.id === a.subjectId)?.name}</td>
+                    <td>{data.subjects.find((s) => s.id === a.subjectId)?.name}
+                      {a.coTeacherId && a.teacherId && (
+                        <div className="muted small">Compartilhada com {data.teachers.find((x) => x.id === (a.teacherId === t.id ? a.coTeacherId : a.teacherId))?.name}</div>
+                      )}</td>
                     <td className="num"><NumInput value={a.lessons} min={0} onChange={(v) => update((d) => { d.assignments.find((x) => x.id === a.id)!.lessons = v ?? 0; })} ariaLabel="Aulas" /></td>
                     <td className="row" style={{ justifyContent: 'flex-end' }}>
-                      <button className="btn small" onClick={() => update((d) => { d.assignments.find((x) => x.id === a.id)!.teacherId = null; })} title="A linha continua na matriz da turma, sem professor">Desvincular</button>
+                      <button className="btn small" onClick={() => update((d) => { const x = d.assignments.find((y) => y.id === a.id)!; if (x.coTeacherId === t.id && x.teacherId !== t.id) x.coTeacherId = null; else x.teacherId = null; })} title="A linha continua na matriz da turma, sem este professor">Desvincular</button>
                       <button className="btn small danger" onClick={() => update((d) => deleteAssignments(d, new Set([a.id])))}>Excluir</button>
                     </td>
                   </tr>
@@ -200,7 +203,7 @@ export default function TeachersPage() {
           <input className="input" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} aria-label="Buscar professor" />
           <div className="list-sel">
             {filtered.map((x) => {
-              const n = data.assignments.filter((a) => a.teacherId === x.id).reduce((s, a) => s + a.lessons, 0);
+              const n = data.assignments.filter((a) => teachesIn(a, x.id)).reduce((s, a) => s + a.lessons, 0);
               return (
                 <button key={x.id} className={x.id === sel ? 'active' : ''} onClick={() => setSel(x.id)}>
                   <span>{x.name}</span><span className="muted small">{n} aulas</span>
@@ -232,7 +235,7 @@ export default function TeachersPage() {
                 </div>
               </Field>
               <Field label="Turmas atendidas" hint="Calculado a partir das atribuições.">
-                <div>{[...new Set(data.assignments.filter((a) => a.teacherId === t.id).map((a) => className(data, data.classes.find((c) => c.id === a.classId))))].join(', ') || '—'}</div>
+                <div>{[...new Set(data.assignments.filter((a) => teachesIn(a, t.id)).map((a) => className(data, data.classes.find((c) => c.id === a.classId))))].join(', ') || '—'}</div>
               </Field>
               <Field label="Observações">
                 <textarea className="input" defaultValue={t.notes} key={t.id} onBlur={(e) => update((d) => { d.teachers.find((x) => x.id === t.id)!.notes = e.target.value; })} />

@@ -52,6 +52,7 @@ export function buildProblem(data: AppData, opts: SolveOptions) {
     .filter((a) => a.teacherId && teacherIds.has(a.teacherId) && classIds.has(a.classId) && a.lessons > 0)
     .map((a) => ({
       id: a.id, classId: a.classId, teacherId: a.teacherId!, subjectId: a.subjectId, lessons: a.lessons,
+      coTeacherId: a.coTeacherId && a.coTeacherId !== a.teacherId && teacherIds.has(a.coTeacherId) ? a.coTeacherId : null,
       maxPerDay: a.maxPerDay, double: a.double,
     }));
   const activities = data.activities

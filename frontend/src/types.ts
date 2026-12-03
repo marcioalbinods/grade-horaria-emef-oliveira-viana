@@ -125,6 +125,8 @@ export interface Assignment {
   classId: ID;
   subjectId: ID;
   teacherId: ID | null;
+  /** Aula compartilhada: segundo professor presente nas mesmas aulas (ex.: Inglês com o polivalente). */
+  coTeacherId?: ID | null;
   lessons: number;
   maxPerDay: number | null;
   double: 'indiferente' | 'preferir';

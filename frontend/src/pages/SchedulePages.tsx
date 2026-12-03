@@ -5,7 +5,7 @@ import { validateSchedule, type Violation } from '../logic/conflicts';
 import { exportPdf, exportXlsx } from '../logic/exporters';
 import { computeMetrics } from '../logic/metrics';
 import { buildReport } from '../logic/reports';
-import { ACTIVITY_LABELS, className, entryKey, indexData, sortedClasses } from '../logic/util';
+import { ACTIVITY_LABELS, className, entryKey, indexData, lessonTeachers, sortedClasses, teachesIn } from '../logic/util';
 import { fmtNumber, workloadReport } from '../logic/workload';
 import { activeSchedule, useData, useStore } from '../store';
 import type { AppData, Schedule } from '../types';
@@ -140,12 +140,12 @@ export function TeacherSchedulePage() {
   const metrics = useMemo(() => (sch ? computeMetrics(data, sch.entries, sch.strategy) : null), [data, sch]);
   if (!sch) return <><PageHeader title="Grade por professor" /><NoSchedule /></>;
   if (!t) return <><PageHeader title="Grade por professor" /><Empty>Nenhum professor cadastrado.</Empty></>;
-  const mineKeys = sch.entries.filter((e) => (e.kind === 'aula' ? ix.assignment.get(e.refId)?.teacherId : ix.activity.get(e.refId)?.teacherId) === t.id).map(entryKey);
+  const mineKeys = sch.entries.filter((e) => (e.kind === 'aula' ? lessonTeachers(ix.assignment.get(e.refId)).includes(t.id) : ix.activity.get(e.refId)?.teacherId === t.id)).map(entryKey);
   const keySet = new Set(mineKeys);
   const local = all.filter((v) => v.entries.some((k) => keySet.has(k)) || v.message.startsWith(t.name) || v.message.includes(`de ${t.name}`));
   const st = metrics?.teachers.get(t.id);
   const wr = workloadReport(data, t);
-  const mine = data.assignments.filter((a) => a.teacherId === t.id);
+  const mine = data.assignments.filter((a) => teachesIn(a, t.id));
   const exportThis = (kind: 'pdf' | 'xlsx') => {
     const r = buildReport(data, sch, 'grade-professor');
     const one = { ...r, title: `Grade ${t.name}`, tables: r.tables.filter((x) => x.title.startsWith(`${t.name} — `)) };

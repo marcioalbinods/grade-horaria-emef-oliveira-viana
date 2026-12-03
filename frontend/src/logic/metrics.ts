@@ -1,7 +1,7 @@
 // Métricas e pontuação de uma grade. A pontuação serve para COMPARAR grades
 // geradas a partir dos mesmos dados; não é garantia absoluta de qualidade.
 import type { AppData, Entry, StrategyId } from '../types';
-import { className, indexData } from './util';
+import { className, indexData, lessonTeachers } from './util';
 
 export interface TeacherStats {
   teacherId: string;
@@ -80,17 +80,17 @@ export function computeMetrics(data: AppData, entries: Entry[], strategy = 'equi
   for (const t of data.teachers) st(t.id);
 
   for (const e of entries) {
-    let tid: string | null = null;
+    let tids: string[] = [];
     let cid: string | null = null;
     if (e.kind === 'aula') {
       const a = ix.assignment.get(e.refId);
       if (!a) continue;
-      tid = a.teacherId;
+      tids = lessonTeachers(a); // aula compartilhada conta para os dois professores
       cid = a.classId;
       if (!assignDay.has(a.id)) assignDay.set(a.id, new Map());
       const m = assignDay.get(a.id)!;
       m.set(e.day, [...(m.get(e.day) ?? []), e.slot]);
-      if (tid) {
+      for (const tid of tids) {
         st(tid).lessons++;
         const k = `${tid}|${e.periodId}|${e.day}`;
         if (!lessonsSlots.has(k)) lessonsSlots.set(k, new Set());
@@ -99,12 +99,12 @@ export function computeMetrics(data: AppData, entries: Entry[], strategy = 'equi
     } else {
       const r = ix.activity.get(e.refId);
       if (!r) continue;
-      tid = r.teacherId;
+      tids = [r.teacherId];
       cid = r.classId;
-      const s = st(tid);
+      const s = st(r.teacherId);
       s.activities[r.type] = (s.activities[r.type] ?? 0) + 1;
     }
-    if (tid) {
+    for (const tid of tids) {
       const k = `${tid}|${e.periodId}|${e.day}`;
       if (!occ.has(k)) occ.set(k, new Set());
       occ.get(k)!.add(e.slot);

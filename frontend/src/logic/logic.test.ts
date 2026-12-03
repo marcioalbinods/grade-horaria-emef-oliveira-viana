@@ -376,3 +376,41 @@ describe('JEIF', () => {
     expect(findJeif(data, 'Grupo IX')).toBeNull();
   });
 });
+
+describe('aula compartilhada', () => {
+  function shared() {
+    const { data } = tiny();
+    // segundo professor (Inglês) compartilha a2 com a titular (Ana)
+    data.teachers.push({ ...structuredClone(data.teachers[0]), id: 't2', name: 'Bruno', jeifGroupId: null, availability: { ...structuredClone(data.teachers[0].availability), unavailable: [] } });
+    data.assignments[1].coTeacherId = 't2';
+    data.assignments.push({ id: 'a3', classId: data.classes[0].id, subjectId: 's1', teacherId: 't2', lessons: 0, maxPerDay: null, double: 'indiferente', coTeacherId: null });
+    return data;
+  }
+  it('o segundo professor fica ocupado: não pode estar em outra turma no mesmo horário', () => {
+    const data = shared();
+    data.assignments[2].lessons = 1;
+    data.classes[0].weeklyLessons = 3;
+    const E = (refId: string, day: number, slot: number): Entry => ({ kind: 'aula', refId, periodId: 'per_tarde', day, slot });
+    const base = [E('a1', 0, 1), E('a1', 2, 1), E('a2', 0, 2), E('a2', 0, 3)];
+    // Bruno (t2) em a3 na turma 1 no mesmo horário da aula compartilhada a2 (turma 2): conflito
+    const bad = [...base, E('a3', 0, 2)];
+    expect(validateSchedule(data, bad).some((v) => /Bruno está em 2 lugares/.test(v.message))).toBe(true);
+    const good = [...base, E('a3', 1, 4)];
+    expect(validateSchedule(data, good).filter((v) => v.severity === 'conflito')).toEqual([]);
+  });
+  it('conta para os dois professores e segue para o motor', () => {
+    const data = shared();
+    const { entries } = tiny();
+    const m = computeMetrics(data, entries);
+    expect(m.teachers.get('t2')!.lessons).toBe(2);
+    expect(workloadReport(data, data.teachers[1]).assignedLessons).toBe(2);
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    expect(p.assignments.find((a) => a.id === 'a2')!.coTeacherId).toBe('t2');
+    expect(p.assignments.find((a) => a.id === 'a1')!.coTeacherId).toBeNull();
+  });
+  it('professor compartilhado fora do período vira erro de cadastro', () => {
+    const data = shared();
+    data.teachers[1].periodIds = ['per_manha'];
+    expect(checkData(data).some((i) => i.category === 'cadastro' && /Bruno compartilha/.test(i.message))).toBe(true);
+  });
+});

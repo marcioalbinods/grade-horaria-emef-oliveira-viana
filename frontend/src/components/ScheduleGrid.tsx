@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { describeEntry, newConflicts, swapEntries, validateSchedule, validTargets, type Violation } from '../logic/conflicts';
-import { ACTIVITY_LABELS, className, contrastText, entryKey, indexData, slotTime } from '../logic/util';
+import { ACTIVITY_LABELS, className, contrastText, entryKey, indexData, lessonTeachers, slotTime, teachesIn } from '../logic/util';
 import { useStore } from '../store';
 import { jeifInfo } from '../logic/jeif';
 import type { AppData, Entry, Period, Schedule } from '../types';
@@ -20,7 +20,7 @@ function belongs(ix: ReturnType<typeof indexData>, e: Entry, mode: GridMode) {
   if (mode.kind === 'turma') {
     return e.kind === 'aula' ? ix.assignment.get(e.refId)?.classId === mode.classId : ix.activity.get(e.refId)?.classId === mode.classId;
   }
-  return e.kind === 'aula' ? ix.assignment.get(e.refId)?.teacherId === mode.teacherId : ix.activity.get(e.refId)?.teacherId === mode.teacherId;
+  return e.kind === 'aula' ? lessonTeachers(ix.assignment.get(e.refId)).includes(mode.teacherId) : ix.activity.get(e.refId)?.teacherId === mode.teacherId;
 }
 
 /** Aplica uma alteração somente se não criar conflitos; senão explica e oferece alternativas. */
@@ -151,13 +151,14 @@ export function ScheduleGrid({ data, schedule, period, mode, violations }: Props
       const a = ix.assignment.get(e.refId);
       const sub = a ? ix.subject.get(a.subjectId) : undefined;
       const color = sub?.color ?? '#64748b';
-      const t = a?.teacherId ? ix.teacher.get(a.teacherId) : undefined;
+      const names = lessonTeachers(a).map((id) => ix.teacher.get(id)?.name ?? '?').join(' + ');
+      const shared = lessonTeachers(a).length > 1;
       return (
         <div className={'cell' + (conflict ? ' conflict' : '') + (e.locked ? ' locked' : '') + (drag?.key === key ? ' dragging' : '') + target}
           style={{ background: color, color: contrastText(color) }} {...common} {...dragProps} title={inf.label}>
           {lockMark}
           <span className="c1">{sub?.name ?? '?'}</span>
-          <span className="c2">{mode.kind === 'turma' ? t?.name ?? 'sem professor' : className(data, ix.cls.get(a?.classId ?? ''))}</span>
+          <span className="c2">{mode.kind === 'turma' ? names || 'sem professor' : `${className(data, ix.cls.get(a?.classId ?? ''))}${shared ? ' (compartilhada)' : ''}`}</span>
           {extra}
         </div>
       );
@@ -227,12 +228,12 @@ function CellEditor(props: {
     if (mode.kind === 'turma') {
       return data.assignments.filter((a) => a.classId === mode.classId).map((a) => ({
         kind: 'aula' as const, refId: a.id, missing: a.lessons - (placed.get(a.id) ?? 0),
-        label: `${ix.subject.get(a.subjectId)?.name} – ${a.teacherId ? ix.teacher.get(a.teacherId)?.name : 'sem professor'}`,
+        label: `${ix.subject.get(a.subjectId)?.name} – ${a.teacherId ? lessonTeachers(a).map((id) => ix.teacher.get(id)?.name).join(' + ') : 'sem professor'}`,
       }));
     }
     const t = mode.teacherId;
     return [
-      ...data.assignments.filter((a) => a.teacherId === t && ix.cls.get(a.classId)?.periodId === period.id).map((a) => ({
+      ...data.assignments.filter((a) => teachesIn(a, t) && ix.cls.get(a.classId)?.periodId === period.id).map((a) => ({
         kind: 'aula' as const, refId: a.id, missing: a.lessons - (placed.get(a.id) ?? 0),
         label: `${className(data, ix.cls.get(a.classId))} – ${ix.subject.get(a.subjectId)?.name}`,
       })),
@@ -284,7 +285,7 @@ function CellEditor(props: {
       {here.length > 1 && <div className="note err">Há {here.length} aulas/atividades sobrepostas neste horário. Mova uma delas.</div>}
       {e ? (
         <>
-          <p><b>{describeEntry(data, ix, e).label}</b>{e.kind === 'aula' && <> · Professor: {ix.teacher.get(ix.assignment.get(e.refId)?.teacherId ?? '')?.name ?? 'sem professor'}</>}{e.locked && <> · <Badge kind="info">bloqueada</Badge></>}</p>
+          <p><b>{describeEntry(data, ix, e).label}</b>{e.kind === 'aula' && <> · Professor: {lessonTeachers(ix.assignment.get(e.refId)).map((id) => ix.teacher.get(id)?.name).join(' + ') || 'sem professor'}</>}{e.locked && <> · <Badge kind="info">bloqueada</Badge></>}</p>
           <div className="row" style={{ margin: '8px 0 14px' }}>
             <button className="btn" onClick={toggleLock}>{e.locked ? '🔓 Desbloquear' : '🔒 Bloquear (manter nas próximas otimizações)'}</button>
             <button className="btn danger" disabled={e.locked} onClick={removeHere}>Deixar este horário livre</button>

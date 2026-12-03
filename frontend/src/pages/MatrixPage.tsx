@@ -115,7 +115,7 @@ function ClassMatrix({ classId }: { classId: string }) {
       {sum < c.weeklyLessons && rows.length > 0 && <div className="note warn">Faltam {c.weeklyLessons - sum} aula(s) para completar a carga semanal da turma.</div>}
       {rows.length === 0 ? <Empty>Nenhuma disciplina na matriz desta turma.</Empty> : (
         <div className="tbl-wrap">
-          <table className="tbl">
+          <table className="tbl matrix-tbl">
             <thead><tr><th>Disciplina</th><th>Professor</th><th className="num">Aulas semanais</th><th className="num">Máx. por dia</th><th>Aulas geminadas</th><th></th></tr></thead>
             <tbody>
               {rows.map((a) => {
@@ -139,6 +139,14 @@ function ClassMatrix({ classId }: { classId: string }) {
                       </select>
                       {!a.teacherId && <div className="field-error">Selecione o professor.</div>}
                       {wrongPeriod && <div className="field-error">Este professor não está cadastrado para o período {period?.name}.</div>}
+                      <select className="input" style={{ marginTop: 4 }} value={a.coTeacherId ?? ''} aria-label="Aula compartilhada com"
+                        onChange={(e) => set(a.id, (x) => { x.coTeacherId = e.target.value || null; })}>
+                        <option value="">Aula compartilhada? Não</option>
+                        {teachers.filter((tt) => tt.id !== a.teacherId).map((tt) => (
+                          <option key={tt.id} value={tt.id}>Compartilhada com: {tt.name}{!tt.periodIds.includes(c.periodId) ? ' (não trabalha neste período)' : ''}</option>
+                        ))}
+                      </select>
+                      {a.coTeacherId && <div className="muted small">Os dois professores ficam ocupados nessas aulas.</div>}
                     </td>
                     <td className="num"><NumInput value={a.lessons} min={0} max={period ? period.slots.length * data.school.days.length : 99} onChange={(v) => set(a.id, (x) => { x.lessons = v ?? 0; })} ariaLabel="Aulas semanais" /></td>
                     <td className="num"><NumInput value={a.maxPerDay} min={1} max={period?.slots.length} allowEmpty placeholder="—" onChange={(v) => set(a.id, (x) => { x.maxPerDay = v; })} ariaLabel="Máximo por dia" /></td>
@@ -156,7 +164,7 @@ function ClassMatrix({ classId }: { classId: string }) {
           </table>
         </div>
       )}
-      <p className="muted small" style={{ marginTop: 8 }}>★ = o professor tem esta disciplina no cadastro. "Máx. por dia" é uma restrição obrigatória; "preferir duplas" é preferência. Alterações aqui aparecem automaticamente nas atribuições do professor.</p>
+      <p className="muted small" style={{ marginTop: 8 }}>“Aula compartilhada”: um segundo professor dá as mesmas aulas junto com o titular (ex.: Inglês com o polivalente); o sistema não coloca nenhum dos dois em outra turma nesses horários. ★ = o professor tem esta disciplina no cadastro. "Máx. por dia" é uma restrição obrigatória; "preferir duplas" é preferência. Alterações aqui aparecem automaticamente nas atribuições do professor.</p>
       {copy && <CopyMatrix targetId={classId} onClose={() => setCopy(false)} />}
     </Card>
   );

@@ -79,6 +79,7 @@ class AssignmentIn(BaseModel):
     teacherId: str
     subjectId: str
     lessons: int = Field(ge=0)
+    coTeacherId: Optional[str] = None  # aula compartilhada: os dois professores ficam ocupados
     maxPerDay: Optional[int] = None  # obrigatório
     double: Literal["indiferente", "preferir"] = "indiferente"
 

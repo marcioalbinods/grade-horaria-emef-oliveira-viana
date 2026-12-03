@@ -199,12 +199,15 @@ class ModelBuilder:
         for a in p.assignments:
             c = self.classes[a.classId]
             t = self.teachers[a.teacherId]
+            co = self.teachers.get(a.coTeacherId) if a.coTeacherId and a.coTeacherId != a.teacherId else None
             pid = c.periodId
             blocked = {tuple(b) for b in c.blocked}
             vars_a = {}
             for d in range(D):
                 for s in range(self.nslots[pid]):
                     reasons = self.teacher_forbid(t, pid, d, s)
+                    if co is not None:
+                        reasons = reasons + self.teacher_forbid(co, pid, d, s)
                     if STRUCTURAL in reasons:
                         continue
                     if (d, s) in blocked:
@@ -222,8 +225,10 @@ class ModelBuilder:
             self.x[a.id] = vars_a
             for (d, s), v in vars_a.items():
                 self.class_occ.setdefault((c.id, d, s), []).append(v)
-                self.teacher_occ.setdefault((t.id, pid, d, s), []).append(v)
-                self.teacher_les.setdefault((t.id, pid, d, s), []).append(v)
+                for tt in (t, co):
+                    if tt is not None:
+                        self.teacher_occ.setdefault((tt.id, pid, d, s), []).append(v)
+                        self.teacher_les.setdefault((tt.id, pid, d, s), []).append(v)
 
             total = sum(vars_a.values())
             if self.relax:

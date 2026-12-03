@@ -1,4 +1,14 @@
-import type { AppData, Entry, Period, Position, SchoolClass, Subject, Teacher } from '../types';
+import type { AppData, Assignment, Entry, Period, Position, SchoolClass, Subject, Teacher } from '../types';
+
+/** Professores de uma linha da matriz (titular e, se houver, o da aula compartilhada). */
+export function lessonTeachers(a: Pick<Assignment, 'teacherId' | 'coTeacherId'> | undefined | null): string[] {
+  if (!a) return [];
+  const out: string[] = [];
+  if (a.teacherId) out.push(a.teacherId);
+  if (a.coTeacherId && a.coTeacherId !== a.teacherId) out.push(a.coTeacherId);
+  return out;
+}
+export const teachesIn = (a: Pick<Assignment, 'teacherId' | 'coTeacherId'>, tid: string) => lessonTeachers(a).includes(tid);
 
 let counter = 0;
 export function uid(prefix = 'id'): string {

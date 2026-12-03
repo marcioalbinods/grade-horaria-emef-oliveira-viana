@@ -43,8 +43,8 @@ export function demoData(): AppData {
     d.teachers.push(t);
     return t;
   };
-  const A = (classId: string, t: Teacher, subjectId: string, lessons: number, maxPerDay: number | null = null) => {
-    const a: Assignment = { id: uid('atr'), classId, subjectId, teacherId: t.id, lessons, maxPerDay, double: 'indiferente' };
+  const A = (classId: string, t: Teacher, subjectId: string, lessons: number, maxPerDay: number | null = null, coTeacherId: string | null = null) => {
+    const a: Assignment = { id: uid('atr'), classId, subjectId, teacherId: t.id, coTeacherId, lessons, maxPerDay, double: 'indiferente' };
     d.assignments.push(a);
     return a;
   };
@@ -92,7 +92,7 @@ export function demoData(): AppData {
     A(c.id, reg, POL, base);
     A(c.id, EF3, EF, 3, 1);
     A(c.id, AR2, ART, 2);
-    A(c.id, IN1, ING, 2);
+    A(c.id, reg, ING, 2, null, IN1.id); // Inglês compartilhado: regente + professor de Inglês
     R(reg, 'HL', tarde.id, 1, { position: 'inicio_ou_fim_periodo' });
   }
   const groups: [string, number, typeof finals[]][] = [

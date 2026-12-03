@@ -47,13 +47,21 @@ def precheck(p: ProblemIn) -> list[Issue]:
         if c is None or t is None:
             add("cadastro", f"Atribuição {a.id} referencia turma ou professor inexistente.", None, [a.id])
             continue
-        if c.periodId not in t.periodIds:
-            per = periods.get(c.periodId)
-            add("cadastro",
-                f"{t.name} tem aulas na turma {c.name} ({per.name if per else '?'}), "
-                f"mas não trabalha nesse período.",
-                f"Inclua o período {per.name if per else ''} no cadastro de {t.name} "
-                "ou atribua a aula a outro professor.", [a.id, t.id, c.id])
+        co = teachers.get(a.coTeacherId) if a.coTeacherId else None
+        if a.coTeacherId and co is None:
+            add("cadastro", f"Atribuição {a.id} referencia professor compartilhado inexistente.", None, [a.id])
+            continue
+        bad = False
+        for tt in ([t, co] if co is not None else [t]):
+            if c.periodId not in tt.periodIds:
+                per = periods.get(c.periodId)
+                add("cadastro",
+                    f"{tt.name} tem aulas na turma {c.name} ({per.name if per else '?'}), "
+                    f"mas não trabalha nesse período.",
+                    f"Inclua o período {per.name if per else ''} no cadastro de {tt.name} "
+                    "ou atribua a aula a outro professor.", [a.id, tt.id, c.id])
+                bad = True
+        if bad:
             continue
         valid_assign.append(a)
     for r in p.activities:
@@ -95,7 +103,7 @@ def precheck(p: ProblemIn) -> list[Issue]:
 
     # ---- capacidade dos professores
     for t in p.teachers:
-        mine = [a for a in valid_assign if a.teacherId == t.id]
+        mine = [a for a in valid_assign if t.id in (a.teacherId, a.coTeacherId)]
         acts = [r for r in p.activities if r.teacherId == t.id]
         need = sum(a.lessons for a in mine) + sum(r.qty for r in acts)
         unav = {tuple(u) for u in t.unavailable} | {tuple(u) for u in t.jeifBlocked}
@@ -123,15 +131,19 @@ def precheck(p: ProblemIn) -> list[Issue]:
     # ---- cada atribuição isoladamente
     for a in valid_assign:
         c, t = classes[a.classId], teachers[a.teacherId]
+        co = teachers.get(a.coTeacherId) if a.coTeacherId else None
+        both = [t, co] if co is not None else [t]
         n = len(periods[c.periodId].slots)
         blocked = {tuple(b) for b in c.blocked}
-        unav = {tuple(u) for u in t.unavailable} | {tuple(u) for u in t.jeifBlocked}
-        lo = t.entry.get(c.periodId, 0)
-        hi = t.exit.get(c.periodId, n - 1)
+        unav = set()
+        for tt in both:
+            unav |= {tuple(u) for u in tt.unavailable} | {tuple(u) for u in tt.jeifBlocked}
+        lo = max(tt.entry.get(c.periodId, 0) for tt in both)
+        hi = min(tt.exit.get(c.periodId, n - 1) for tt in both)
         per_day = []
         for d in range(D):
             k = 0
-            if d in t.workDays:
+            if all(d in tt.workDays for tt in both):
                 k = sum(1 for s in range(n) if lo <= s <= hi and (d, s) not in blocked
                         and (c.periodId, d, s) not in unav)
             if a.maxPerDay is not None:
@@ -140,7 +152,7 @@ def precheck(p: ProblemIn) -> list[Issue]:
                 k = min(k, c.dailyMax)
             per_day.append(k)
         if a.lessons > sum(per_day):
-            add("matematica", f"{t.name} precisa dar {a.lessons} aulas na turma {c.name}, mas só "
+            add("matematica", f"{' e '.join(tt.name for tt in both)} precisa(m) dar {a.lessons} aulas na turma {c.name}, mas só "
                 f"existem {sum(per_day)} horários compatíveis entre o professor e a turma "
                 "(considerando dias, indisponibilidades, bloqueios e limites por dia).",
                 "Amplie a disponibilidade do professor, libere horários da turma ou aumente o "
