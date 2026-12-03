@@ -7,6 +7,7 @@ import { computeMetrics } from '../logic/metrics';
 import { buildReport } from '../logic/reports';
 import { ACTIVITY_LABELS, className, entryKey, indexData, lessonTeachers, sortedClasses, teachesIn } from '../logic/util';
 import { fmtNumber, workloadReport } from '../logic/workload';
+import { jeifLabel, jeifResolve } from '../logic/jeif';
 import { activeSchedule, useData, useStore } from '../store';
 import type { AppData, Schedule } from '../types';
 
@@ -170,6 +171,10 @@ export function TeacherSchedulePage() {
             {teachers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </Toolbar>
+        {(() => {
+          const jr = jeifResolve(data, t, sch.entries);
+          return jr.options.length ? <p className="small"><b>JEIF nesta grade:</b> {jeifLabel(jr.info.group, data.school.days)}{jr.options.length > 1 && <> — {jr.chosenIndex + 1}ª opção, escolhida pelo sistema</>}</p> : null;
+        })()}
         <p className="small"><b>Turmas atendidas:</b> {[...new Set(mine.map((a) => className(data, ix.cls.get(a.classId))))].join(', ') || '—'} · <b>Disciplinas:</b> {[...new Set(mine.map((a) => ix.subject.get(a.subjectId)?.name))].join(', ') || '—'}</p>
         {t.periodIds.map((pid) => {
           const p = data.periods.find((x) => x.id === pid);

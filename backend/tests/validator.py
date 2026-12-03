@@ -182,6 +182,29 @@ def validate(problem: dict, entries: list[dict]) -> list[str]:
                         if run > k:
                             errs.append(f"{t['name']} excede {k} aulas consecutivas")
                             break
+    # JEIF com duas opções: a grade precisa respeitar pelo menos uma delas
+    for t in teachers.values():
+        opts = t.get("jeifOptions") or []
+        if len(opts) < 2:
+            continue
+        def ok_opt(o):
+            for (tid, p, dd, s), lst in teacher_occ.items():
+                if tid == t["id"] and lst and [p, dd, s] in [list(b) for b in o.get("blocked", [])]:
+                    return False
+            for pid, d in o.get("noGap", []):
+                sl = sorted(s for (tid, p, dd, s) in teacher_occ if tid == t["id"] and p == pid and dd == d)
+                if sl and sl != list(range(sl[0], nslots[pid])):
+                    return False
+            return True
+        if not any(ok_opt(o) for o in opts):
+            errs.append(f"{t['name']}: a grade não respeita nenhuma das opções de JEIF")
+    # dias por semana (manhã + tarde contam juntos)
+    for t in teachers.values():
+        n = t.get("daysPerWeek")
+        if n is not None:
+            dias = {dd for (tid, p, dd, s), lst in teacher_occ.items() if tid == t["id"] and lst}
+            if len(dias) > n:
+                errs.append(f"{t['name']}: trabalha {len(dias)} dias, acima de {n}")
     # JEIF: sem horário vago entre as aulas do período anterior e a JEIF
     for t in teachers.values():
         for pid, d in t.get("jeifNoGap", []):

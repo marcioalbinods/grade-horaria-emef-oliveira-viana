@@ -17,7 +17,7 @@ import { buildProblem } from './payload';
 import { buildReport, REPORTS } from './reports';
 import { entryKey, geminadasOf } from './util';
 import { workloadReport } from './workload';
-import { jeifInfo } from './jeif';
+import { jeifCommonBlocked, jeifInfo, jeifResolve } from './jeif';
 import { findJeif } from './importer';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -438,5 +438,58 @@ describe('aulas geminadas (sim / não / indiferente)', () => {
     expect(m.preferences.find((p) => /geminadas: sim/.test(p.text))?.met).toBe(true);
     const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
     expect(p.assignments.find((a) => a.id === 'a2')!.double).toBe('preferir');
+  });
+});
+
+describe('JEIF com 1ª e 2ª opção', () => {
+  function comHorarios() {
+    const { data, entries } = tiny();
+    data.periods[1].slots = demoData().periods[1].slots;
+    data.periods[0].slots = demoData().periods[0].slots;
+    return { data, entries };
+  }
+  it('a grade usa a 1ª opção que ela respeita', () => {
+    const { data, entries } = comHorarios();
+    // 1ª opção Grupo II (14h–15h30): a grade tem aula na segunda 14:15 → incompatível; 2ª opção Grupo I: compatível
+    data.teachers[0].jeifGroupId = 'jeif_2';
+    data.teachers[0].jeifGroupId2 = 'jeif_1';
+    const r = jeifResolve(data, data.teachers[0], entries);
+    expect(r.chosenIndex).toBe(1);
+    expect(r.info.group?.name).toBe('Grupo I');
+    expect(validateSchedule(data, entries).some((v) => /JEIF/.test(v.message))).toBe(false);
+    // sem 2ª opção, a mesma grade tem conflito de JEIF
+    data.teachers[0].jeifGroupId2 = null;
+    expect(validateSchedule(data, entries).some((v) => /está em JEIF/.test(v.message))).toBe(true);
+  });
+  it('envia as duas opções ao motor e só conta como perdido o horário bloqueado nas duas', () => {
+    const { data } = comHorarios();
+    data.teachers[0].jeifGroupId = 'jeif_2';
+    data.teachers[0].jeifGroupId2 = 'jeif_1';
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    const t = p.teachers[0];
+    expect(t.jeifOptions.map((o) => o.name)).toEqual(['Grupo II', 'Grupo I']);
+    expect(t.jeifOptions[0].blocked).toHaveLength(12);
+    expect(t.jeifBlocked).toEqual([]);
+    expect(jeifCommonBlocked(data, data.teachers[0]).size).toBe(0);
+  });
+});
+
+describe('dias por semana', () => {
+  it('acusa conflito quando o professor fica com aulas em mais dias que o definido', () => {
+    const { data, entries } = tiny(); // Ana: aulas na segunda e na quarta
+    data.teachers[0].availability.daysPerWeek = 1;
+    expect(validateSchedule(data, entries).some((v) => /trabalha 1 dia\(s\) por semana/.test(v.message))).toBe(true);
+    data.teachers[0].availability.daysPerWeek = 2;
+    expect(validateSchedule(data, entries).some((v) => /por semana/.test(v.message))).toBe(false);
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    expect(p.teachers[0].daysPerWeek).toBe(2);
+  });
+  it('verificação prévia: aulas que não cabem em N dias', () => {
+    const { data } = tiny();
+    data.classes[0].weeklyLessons = 30;
+    data.assignments[0].lessons = 14;
+    data.assignments[0].maxPerDay = null;
+    data.teachers[0].availability.daysPerWeek = 2; // 2 dias × 6 aulas = 12 < 14 + 2 + 1 (HL)
+    expect(checkData(data).some((i) => i.category === 'matematica' && /2 dia\(s\) por semana/.test(i.message))).toBe(true);
   });
 });

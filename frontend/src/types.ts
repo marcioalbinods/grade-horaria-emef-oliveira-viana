@@ -80,6 +80,8 @@ export interface Availability {
   maxConsecutive: Limit | null;
   preferredDays: number[];
   maxDays: number | null;
+  /** Quantos dias por semana o professor trabalha (obrigatório; o sistema escolhe quais; manhã e tarde nos mesmos dias). */
+  daysPerWeek?: number | null;
   preferConsecutive: boolean;
   avoidGaps: boolean;
 }
@@ -114,7 +116,8 @@ export interface Teacher {
   name: string;
   subjectIds: ID[];
   periodIds: ID[];
-  jeifGroupId: ID | null;
+  jeifGroupId: ID | null; // JEIF: 1ª opção
+  jeifGroupId2?: ID | null; // JEIF: 2ª opção (o sistema escolhe a melhor entre as duas)
   workload: Workload;
   availability: Availability;
   notes: string;

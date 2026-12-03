@@ -127,6 +127,9 @@ export function demoData(): AppData {
   specialists[MAT][1].jeifGroupId = 'jeif_3'; // Grupo III, tarde: aulas até a última aula de seg a qui
   specialists[GEO][0].jeifGroupId = 'jeif_2'; // Grupo II: sem aulas das 14h às 15h30 de seg a qui
   LE1.jeifGroupId = 'jeif_1'; // Grupo I: sem aulas das 10h30 às 12h de seg a qui
+  IN2.jeifGroupId = 'jeif_2'; // 1ª opção Grupo II...
+  IN2.jeifGroupId2 = 'jeif_3'; // ...2ª opção Grupo III: o motor escolhe a que couber
+  specialists[HIS][1].availability.daysPerWeek = 3; // trabalha 3 dias por semana
   for (const t of d.teachers) {
     if (t.workload.regular == null) {
       const les = d.assignments.filter((a) => a.teacherId === t.id).reduce((s, a) => s + a.lessons, 0);

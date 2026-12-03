@@ -119,6 +119,23 @@ def precheck(p: ProblemIn) -> list[Issue]:
             add("matematica", f"{t.name} precisa de {need} horários (aulas + atividades na grade), "
                 f"mas tem apenas {avail} horários disponíveis.",
                 "Reduza atribuições ou atividades, ou amplie a disponibilidade.", [t.id])
+        elif t.daysPerWeek is not None and need > 0:
+            # nos N dias com mais horários disponíveis (manhã + tarde no mesmo dia)
+            per_day = []
+            for d in t.workDays:
+                if 0 <= d < D:
+                    k = 0
+                    for pid in t.periodIds:
+                        n = len(periods[pid].slots)
+                        lo = t.entry.get(pid, 0)
+                        hi = t.exit.get(pid, n - 1)
+                        k += sum(1 for s in range(n) if lo <= s <= hi and (pid, d, s) not in unav)
+                    per_day.append(k)
+            best = sum(sorted(per_day, reverse=True)[: t.daysPerWeek])
+            if need > best:
+                add("matematica", f"{t.name} precisa de {need} horários, mas em {t.daysPerWeek} dia(s) "
+                    f"por semana cabem no máximo {best}.",
+                    "Aumente a quantidade de dias por semana do professor ou reduza suas aulas.", [t.id])
         lessons = sum(a.lessons for a in mine)
         if t.maxDaily and t.maxDaily.hard:
             cap = t.maxDaily.value * len([d for d in t.workDays if 0 <= d < D])

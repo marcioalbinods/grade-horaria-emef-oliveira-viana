@@ -100,7 +100,7 @@ export function normalizeData(raw: unknown): AppData {
     pending: r.pending ?? [],
     subjects: r.subjects ?? [],
     teachers: (r.teachers ?? []).map((t) => ({
-      ...withDefaults({ subjectIds: [], periodIds: [], notes: '', jeifGroupId: null }, t),
+      ...withDefaults({ subjectIds: [], periodIds: [], notes: '', jeifGroupId: null, jeifGroupId2: null }, t),
       workload: { ...newWorkload(), ...(t.workload ?? {}) },
       availability: { ...newAvailability(days), ...(t.availability ?? {}) },
     })),

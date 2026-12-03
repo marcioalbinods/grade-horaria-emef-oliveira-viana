@@ -48,7 +48,7 @@ export function validateSchedule(data: AppData, entries: Entry[]): Violation[] {
 
   const jeifCache = new Map<string, JeifInfo>();
   const jeifOf = (tid: string) => {
-    if (!jeifCache.has(tid)) jeifCache.set(tid, jeifInfo(data, ix.teacher.get(tid)!));
+    if (!jeifCache.has(tid)) jeifCache.set(tid, jeifInfo(data, ix.teacher.get(tid)!, entries));
     return jeifCache.get(tid)!;
   };
   const classOcc = new Map<string, EntryInfo[]>();
@@ -167,6 +167,26 @@ export function validateSchedule(data: AppData, entries: Entry[]): Violation[] {
             entries: [...teacherOcc.get(k1)!, ...teacherOcc.get(k2)!].map((x) => x.key),
           });
         }
+  }
+
+  // ---- dias por semana (manhã + tarde contam juntos)
+  for (const t of data.teachers) {
+    const n = t.availability.daysPerWeek;
+    if (n == null) continue;
+    const dias = new Set<number>();
+    const keys: string[] = [];
+    for (const [k, list] of teacherOcc) {
+      const [tid, , d] = k.split('|');
+      if (tid !== t.id || !list.length) continue;
+      dias.add(Number(d));
+      keys.push(...list.map((x) => x.key));
+    }
+    if (dias.size > n)
+      out.push({
+        severity: 'conflito',
+        message: `${t.name} está com aulas em ${dias.size} dias (${[...dias].sort().map((d) => DAY(data, d)).join(', ')}), mas trabalha ${n} dia(s) por semana.`,
+        entries: keys,
+      });
   }
 
   // ---- JEIF: sem horário vago entre as aulas do período anterior e a JEIF

@@ -52,6 +52,12 @@ class Limit(BaseModel):
     hard: bool = True
 
 
+class JeifOptionIn(BaseModel):
+    name: str
+    blocked: list[tuple[str, int, int]] = []
+    noGap: list[tuple[str, int]] = []
+
+
 class TeacherIn(BaseModel):
     id: str
     name: str
@@ -71,6 +77,10 @@ class TeacherIn(BaseModel):
     jeifName: Optional[str] = None
     jeifBlocked: list[tuple[str, int, int]] = []  # horários que coincidem com a JEIF
     jeifNoGap: list[tuple[str, int]] = []  # (periodo, dia): aulas devem ir até a última aula
+    # JEIF com 1ª e 2ª opção: o motor escolhe uma (preferindo a 1ª)
+    jeifOptions: list[JeifOptionIn] = []
+    # quantos dias por semana o professor trabalha (o motor escolhe quais; vale para os dois períodos)
+    daysPerWeek: Optional[int] = Field(default=None, ge=1, le=7)
 
 
 class AssignmentIn(BaseModel):

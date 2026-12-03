@@ -5,7 +5,7 @@ import { validateSchedule } from './conflicts';
 import { computeMetrics } from './metrics';
 import { ACTIVITY_LABELS, className, indexData, lessonTeachers, slotTime, sortedClasses, teachesIn } from './util';
 import { fmtNumber, workloadReport } from './workload';
-import { jeifInfo, jeifLabel } from './jeif';
+import { jeifLabel, jeifResolve } from './jeif';
 
 export interface ReportTable {
   title: string;
@@ -99,7 +99,8 @@ export function buildReport(data: AppData, schedule: Schedule | null, id: string
       for (const t of [...data.teachers].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))) {
         const s = metrics?.teachers.get(t.id);
         const wr = workloadReport(data, t);
-        const jf = jeifInfo(data, t);
+        const jr = jeifResolve(data, t, entries);
+        const jf = jr.info;
         for (const pid of t.periodIds) {
           const p = ix.period.get(pid);
           if (!p) continue;
@@ -135,7 +136,7 @@ export function buildReport(data: AppData, schedule: Schedule | null, id: string
           const acts = s?.activities ?? {};
           tables.push({
             title: `${t.name} — ${p.name}`,
-            subtitle: `Aulas: ${s?.lessons ?? 0} · H.A.: ${acts.HA ?? 0} · CCH: ${acts.CCH ?? 0} · HL: ${acts.HL ?? 0} · Janelas: ${s?.gaps ?? 0} · Dias: ${s?.days ?? 0} · Carga contabilizada: ${fmtNumber(wr.computedTotal)} ${wr.unit} · JEIF: ${jeifLabel(jf.group, days)}`,
+            subtitle: `Aulas: ${s?.lessons ?? 0} · H.A.: ${acts.HA ?? 0} · CCH: ${acts.CCH ?? 0} · HL: ${acts.HL ?? 0} · Janelas: ${s?.gaps ?? 0} · Dias: ${s?.days ?? 0} · Carga contabilizada: ${fmtNumber(wr.computedTotal)} ${wr.unit} · JEIF: ${jeifLabel(jf.group, days)}${jr.options.length > 1 ? ` (${jr.chosenIndex + 1}ª opção, escolhida pelo sistema)` : ''}`,
             head: ['Aula', 'Horário', ...days], rows, colors, grid: true,
           });
         }

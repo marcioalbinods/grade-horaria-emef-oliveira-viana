@@ -77,8 +77,8 @@ export function ScheduleGrid({ data, schedule, period, mode, violations }: Props
   const jeif = useMemo(() => {
     if (mode.kind !== 'professor') return null;
     const t = ix.teacher.get(mode.teacherId);
-    return t ? jeifInfo(data, t) : null;
-  }, [data, ix, mode]);
+    return t ? jeifInfo(data, t, schedule.entries) : null;
+  }, [data, ix, mode, schedule.entries]);
 
   const alternativesFor = (key: string) =>
     validTargets(data, entries, key).map((t) => ({

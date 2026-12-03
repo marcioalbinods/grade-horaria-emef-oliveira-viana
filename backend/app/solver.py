@@ -133,6 +133,7 @@ class ModelBuilder:
         self.teacher_occ: dict[tuple[str, str, int, int], list] = {}
         self.teacher_les: dict[tuple[str, str, int, int], list] = {}
         self.class_occ: dict[tuple[str, int, int], list] = {}
+        self.jeif_choice: dict[str, list] = {}
         self.build()
 
     # ------------------------------------------------------------------ grupos
@@ -312,6 +313,8 @@ class ModelBuilder:
         for t in p.teachers:
             self._teacher_limits(t)
             self._jeif_no_gap(t)
+            self._jeif_options(t)
+            self._days_per_week(t)
 
         if self.mode == "solve":
             self._objective()  # no modo "check" não há objetivo: só viabilidade
@@ -458,6 +461,64 @@ class ModelBuilder:
                     self.enforce(self.m.Add(sum(cur) == 0), lit)
                 else:
                     self.enforce(self.m.Add(sum(cur) <= sum(nxt)), lit)
+
+    def _jeif_options(self, t):
+        """JEIF com duas opções: exatamente uma vale; as aulas respeitam a escolhida."""
+        opts = t.jeifOptions
+        if len(opts) < 2:
+            return
+        key = "tjeifopt:" + t.id
+        if key in self.disabled:
+            return
+        lit = self.group(key, "jeif", f"Opções de JEIF de {t.name} ({' ou '.join(o.name for o in opts)})",
+                         f"Nenhuma das opções de JEIF de {t.name} cabe na grade: revise as opções, a "
+                         "disponibilidade ou as aulas desse professor.", [t.id])
+        m = self.m
+        z = [m.NewBoolVar(f"jeif[{t.id},{i}]") for i in range(len(opts))]
+        m.AddExactlyOne(z)
+        self.jeif_choice[t.id] = z
+        extra = [lit] if lit is not None else []
+        for i, o in enumerate(opts):
+            for (pid, d, s) in {tuple(b) for b in o.blocked}:
+                for v in self.teacher_occ.get((t.id, pid, d, s), []):
+                    m.Add(v == 0).OnlyEnforceIf([z[i]] + extra)
+            for (pid, d) in {tuple(x) for x in o.noGap}:
+                n = self.nslots.get(pid, 0)
+                for s in range(n - 1):
+                    cur = self.teacher_occ.get((t.id, pid, d, s), [])
+                    nxt = self.teacher_occ.get((t.id, pid, d, s + 1), [])
+                    if not cur:
+                        continue
+                    if not nxt:
+                        m.Add(sum(cur) == 0).OnlyEnforceIf([z[i]] + extra)
+                    else:
+                        m.Add(sum(cur) <= sum(nxt)).OnlyEnforceIf([z[i]] + extra)
+        if self.mode == "solve":
+            for i in range(1, len(z)):
+                self.terms["preferences"].append((z[i], 2 * i))  # preferência pela 1ª opção
+
+    def _days_per_week(self, t):
+        """No máximo N dias com aulas/atividades, somando os dois períodos (mesmos dias)."""
+        if t.daysPerWeek is None:
+            return
+        key = "tdpw:" + t.id
+        if key in self.disabled:
+            return
+        lit = self.group(key, "dias", f"{t.name} trabalha {t.daysPerWeek} dia(s) por semana",
+                         f"Aumente a quantidade de dias por semana de {t.name} ou reduza suas aulas.", [t.id])
+        m = self.m
+        days = []
+        for d in range(self.D):
+            occ = [v for pid in t.periodIds for s in range(self.nslots.get(pid, 0))
+                   for v in self.teacher_occ.get((t.id, pid, d, s), [])]
+            if not occ:
+                continue
+            w = m.NewBoolVar(f"dpw[{t.id},{d}]")
+            for v in occ:
+                m.AddImplication(v, w)
+            days.append(w)
+        if len(days) > t.daysPerWeek:
+            self.enforce(m.Add(sum(days) <= t.daysPerWeek), lit)
 
     def _teacher_limits(self, t):
         m, D = self.m, self.D
@@ -732,6 +793,7 @@ def solve_strategy(problem: ProblemIn, strategy: str, weights: Weights, time_lim
         res["objective"] = solver.ObjectiveValue()
         res["bound"] = solver.BestObjectiveBound()
         res["penalties"] = b.penalty_breakdown(solver)
+        res["jeifChoice"] = {tid: next(i for i, v in enumerate(z) if solver.Value(v)) for tid, z in b.jeif_choice.items()}
     return res
 
 

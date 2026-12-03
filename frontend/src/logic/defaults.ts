@@ -24,6 +24,7 @@ export function newAvailability(days: number): Availability {
     maxConsecutive: null,
     preferredDays: [],
     maxDays: null,
+    daysPerWeek: null,
     preferConsecutive: false,
     avoidGaps: false,
   };
