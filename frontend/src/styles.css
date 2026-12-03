@@ -303,3 +303,9 @@ details summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
 .matrix-split { grid-template-columns: 210px minmax(0, 1fr); }
 @media (max-width: 1000px) { .matrix-split { grid-template-columns: 1fr; } }
 .matrix-tbl .input.num { width: 62px; }
+
+/* atribuição a várias turmas de uma vez */
+.class-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 10px; max-height: 320px; overflow: auto; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.class-pick { margin: 0; padding: 4px 6px; border-radius: 6px; align-items: flex-start; }
+.class-pick.on { background: var(--primary-soft); }
+.class-pick input { margin-top: 2px; flex: none; }
