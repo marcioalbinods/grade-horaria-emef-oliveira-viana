@@ -8,6 +8,16 @@ export function lessonTeachers(a: Pick<Assignment, 'teacherId' | 'coTeacherId'> 
   if (a.coTeacherId && a.coTeacherId !== a.teacherId) out.push(a.coTeacherId);
   return out;
 }
+/** Disciplina de professor polivalente (regência): não tem a opção de aulas geminadas. */
+export function isPolivalente(s: Subject | undefined | null): boolean {
+  if (!s) return false;
+  const n = s.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return s.short.trim().toUpperCase() === 'POL' || n.startsWith('polivalente');
+}
+/** Opção de aulas geminadas efetiva (sem efeito no polivalente e em disciplinas de 1 aula). */
+export function geminadasOf(a: Pick<Assignment, 'double' | 'lessons'>, s: Subject | undefined | null): Assignment['double'] {
+  return a.lessons > 1 && !isPolivalente(s) ? a.double : 'indiferente';
+}
 export const teachesIn = (a: Pick<Assignment, 'teacherId' | 'coTeacherId'>, tid: string) => lessonTeachers(a).includes(tid);
 
 let counter = 0;

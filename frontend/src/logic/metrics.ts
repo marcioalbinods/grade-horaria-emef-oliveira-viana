@@ -1,7 +1,7 @@
 // Métricas e pontuação de uma grade. A pontuação serve para COMPARAR grades
 // geradas a partir dos mesmos dados; não é garantia absoluta de qualidade.
 import type { AppData, Entry, StrategyId } from '../types';
-import { className, indexData, lessonTeachers } from './util';
+import { className, geminadasOf, indexData, lessonTeachers } from './util';
 
 export interface TeacherStats {
   teacherId: string;
@@ -157,24 +157,35 @@ export function computeMetrics(data: AppData, entries: Entry[], strategy = 'equi
     const t = a.teacherId ? ix.teacher.get(a.teacherId) : undefined;
     const daysAv = t ? t.availability.workDays.filter((d) => d < D).length : D;
     let target = Math.ceil(a.lessons / Math.max(1, daysAv));
-    if (a.double === 'preferir') target = Math.max(target, 2);
+    const gem = geminadasOf(a, ix.subject.get(a.subjectId));
+    if (gem === 'preferir') target = Math.max(target, 2);
     let pairs = 0;
+    let adjacent = 0;
     for (const slots of m.values()) {
       totalLessons += slots.length;
       excess += Math.max(0, slots.length - target);
       const set = new Set(slots);
       if (target <= 2) for (const s of slots) if (set.has(s + 1) && set.has(s + 2)) triples++;
       const sorted = [...set].sort((x, y) => x - y);
+      for (let i = 0; i < sorted.length - 1; i++) if (sorted[i + 1] === sorted[i] + 1) adjacent++;
       for (let i = 0; i < sorted.length - 1; i++) if (sorted[i + 1] === sorted[i] + 1) { pairs++; i++; }
     }
-    if (a.double === 'preferir') {
+    if (gem === 'preferir') {
       const want = Math.floor(a.lessons / 2);
       const c = ix.cls.get(a.classId);
       prefs.push({
         who: `${ix.subject.get(a.subjectId)?.name} – ${className(data, c)}`,
-        text: 'Preferência por aulas geminadas (duplas)',
+        text: 'Aulas geminadas: sim (duplas)',
         met: pairs >= want,
-        detail: `${pairs} de ${want} pares formados`,
+        detail: `${pairs} de ${want} dupla(s) formada(s)`,
+      });
+    } else if (gem === 'evitar') {
+      const c = ix.cls.get(a.classId);
+      prefs.push({
+        who: `${ix.subject.get(a.subjectId)?.name} – ${className(data, c)}`,
+        text: 'Aulas geminadas: não (sem aulas seguidas)',
+        met: adjacent === 0,
+        detail: adjacent ? `${adjacent} vez(es) com aulas seguidas` : undefined,
       });
     }
   }

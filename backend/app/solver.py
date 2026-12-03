@@ -591,6 +591,7 @@ class ModelBuilder:
                             m.Add(tri >= v + day[s + 1] + day[s + 2] - 2)
                             T["triple"].append(tri)
                 if a.double == "preferir":
+                    # geminadas = sim: bonifica cada par de aulas seguidas (preferência forte)
                     pairs = {}
                     for s, v in day.items():
                         if s + 1 in day:
@@ -600,7 +601,14 @@ class ModelBuilder:
                             pairs[s] = pr
                             if s - 1 in pairs:
                                 m.Add(pairs[s - 1] + pr <= 1)
-                    T["double"] += [(-1, pr) for pr in pairs.values()]
+                    T["geminadas"] += [(-1, pr) for pr in pairs.values()]
+                elif a.double == "evitar":
+                    # geminadas = não: penaliza duas aulas seguidas da disciplina no mesmo dia
+                    for s, v in day.items():
+                        if s + 1 in day:
+                            adj = m.NewBoolVar(f"adj[{a.id},{d},{s}]")
+                            m.Add(adj >= v + day[s + 1] - 1)
+                            T["geminadas"].append(adj)
 
         # horários livres das turmas (início ou fim do dia)
         for c in p.classes:

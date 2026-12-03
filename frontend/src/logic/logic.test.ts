@@ -15,7 +15,7 @@ import { computeMetrics } from './metrics';
 import { deleteClasses, deletePeriod, deleteSubject, deleteTeacher, trimPeriodSlots } from './mutations';
 import { buildProblem } from './payload';
 import { buildReport, REPORTS } from './reports';
-import { entryKey } from './util';
+import { entryKey, geminadasOf } from './util';
 import { workloadReport } from './workload';
 import { jeifInfo } from './jeif';
 import { findJeif } from './importer';
@@ -412,5 +412,31 @@ describe('aula compartilhada', () => {
     const data = shared();
     data.teachers[1].periodIds = ['per_manha'];
     expect(checkData(data).some((i) => i.category === 'cadastro' && /Bruno compartilha/.test(i.message))).toBe(true);
+  });
+});
+
+describe('aulas geminadas (sim / não / indiferente)', () => {
+  it('não vale para o polivalente nem para disciplina de 1 aula', () => {
+    const pol = { id: 'p', name: 'Polivalente', short: 'POL', color: '#000' };
+    const pol2 = { id: 'p2', name: 'Polivalente (regência)', short: 'REG', color: '#000' };
+    const ingc = { id: 'i', name: 'Inglês compartilhado (polivalente + inglês)', short: 'INGC', color: '#000' };
+    const mat = { id: 'm', name: 'Matemática', short: 'MAT', color: '#000' };
+    expect(geminadasOf({ double: 'preferir', lessons: 25 }, pol)).toBe('indiferente');
+    expect(geminadasOf({ double: 'evitar', lessons: 23 }, pol2)).toBe('indiferente');
+    expect(geminadasOf({ double: 'preferir', lessons: 1 }, mat)).toBe('indiferente');
+    expect(geminadasOf({ double: 'preferir', lessons: 2 }, ingc)).toBe('preferir');
+    expect(geminadasOf({ double: 'evitar', lessons: 5 }, mat)).toBe('evitar');
+  });
+  it('relatório de preferências indica se "sim" e "não" foram atendidos', () => {
+    const { data, entries } = tiny();
+    // a2: 2 aulas seguidas na segunda (aulas 2 e 3)
+    data.assignments[1].double = 'evitar';
+    let m = computeMetrics(data, entries);
+    expect(m.preferences.find((p) => /geminadas: não/.test(p.text))?.met).toBe(false);
+    data.assignments[1].double = 'preferir';
+    m = computeMetrics(data, entries);
+    expect(m.preferences.find((p) => /geminadas: sim/.test(p.text))?.met).toBe(true);
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    expect(p.assignments.find((a) => a.id === 'a2')!.double).toBe('preferir');
   });
 });

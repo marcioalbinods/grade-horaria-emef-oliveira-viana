@@ -129,7 +129,8 @@ export interface Assignment {
   coTeacherId?: ID | null;
   lessons: number;
   maxPerDay: number | null;
-  double: 'indiferente' | 'preferir';
+  /** Aulas geminadas: 'preferir' = sim (duplas), 'evitar' = não (nunca seguidas no mesmo dia). */
+  double: 'indiferente' | 'preferir' | 'evitar';
 }
 
 export type ActivityType = 'HA' | 'CCH' | 'HL' | 'OUTRA';

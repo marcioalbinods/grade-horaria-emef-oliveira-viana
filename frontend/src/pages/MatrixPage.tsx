@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Card, confirmDialog, Empty, Modal, NumInput, PageHeader, Tabs, TextInput } from '../components/ui';
 import { COMMON_SUBJECTS, PALETTE } from '../logic/defaults';
 import { deleteAssignments, deleteSubject } from '../logic/mutations';
-import { className, sortedClasses, uid } from '../logic/util';
+import { className, isPolivalente, sortedClasses, uid } from '../logic/util';
 import { useData, useStore } from '../store';
 import type { AppData, Assignment } from '../types';
 
@@ -116,7 +116,7 @@ function ClassMatrix({ classId }: { classId: string }) {
       {rows.length === 0 ? <Empty>Nenhuma disciplina na matriz desta turma.</Empty> : (
         <div className="tbl-wrap">
           <table className="tbl matrix-tbl">
-            <thead><tr><th>Disciplina</th><th>Professor</th><th className="num">Aulas semanais</th><th className="num">Máx. por dia</th><th>Aulas geminadas</th><th></th></tr></thead>
+            <thead><tr><th>Disciplina</th><th>Professor</th><th className="num">Aulas semanais</th><th>Máx. por dia / Aulas geminadas</th><th></th></tr></thead>
             <tbody>
               {rows.map((a) => {
                 const t = data.teachers.find((x) => x.id === a.teacherId);
@@ -149,14 +149,22 @@ function ClassMatrix({ classId }: { classId: string }) {
                       {a.coTeacherId && <div className="muted small">Os dois professores ficam ocupados nessas aulas.</div>}
                     </td>
                     <td className="num"><NumInput value={a.lessons} min={0} max={period ? period.slots.length * data.school.days.length : 99} onChange={(v) => set(a.id, (x) => { x.lessons = v ?? 0; })} ariaLabel="Aulas semanais" /></td>
-                    <td className="num"><NumInput value={a.maxPerDay} min={1} max={period?.slots.length} allowEmpty placeholder="—" onChange={(v) => set(a.id, (x) => { x.maxPerDay = v; })} ariaLabel="Máximo por dia" /></td>
                     <td>
-                      <select className="input" value={a.double} onChange={(e) => set(a.id, (x) => { x.double = e.target.value as Assignment['double']; })} aria-label="Aulas geminadas">
-                        <option value="indiferente">Indiferente</option>
-                        <option value="preferir">Preferir duplas</option>
-                      </select>
+                      <div className="row" style={{ flexWrap: 'nowrap', marginBottom: 4 }}>
+                        <span className="small muted" style={{ width: 70 }}>Máx./dia</span>
+                        <NumInput value={a.maxPerDay} min={1} max={period?.slots.length} allowEmpty placeholder="—" onChange={(v) => set(a.id, (x) => { x.maxPerDay = v; })} ariaLabel="Máximo por dia" />
+                      </div>
+                      {isPolivalente(data.subjects.find((s) => s.id === a.subjectId)) || a.lessons <= 1 ? (
+                        <span className="muted small">Geminadas: {a.lessons <= 1 ? '— (1 aula)' : '— (não se aplica ao polivalente)'}</span>
+                      ) : (
+                        <select className="input" value={a.double} onChange={(e) => set(a.id, (x) => { x.double = e.target.value as Assignment['double']; })} aria-label="Aulas geminadas">
+                          <option value="indiferente">Geminadas: indiferente</option>
+                          <option value="preferir">Geminadas: sim (aulas duplas)</option>
+                          <option value="evitar">Geminadas: não (sem aulas seguidas)</option>
+                        </select>
+                      )}
                     </td>
-                    <td><button className="btn small danger" onClick={() => update((d) => deleteAssignments(d, new Set([a.id])))}>Remover</button></td>
+                    <td><button className="btn small danger" title="Remover esta disciplina da turma" aria-label="Remover" onClick={() => update((d) => deleteAssignments(d, new Set([a.id])))}>✕</button></td>
                   </tr>
                 );
               })}
@@ -164,7 +172,7 @@ function ClassMatrix({ classId }: { classId: string }) {
           </table>
         </div>
       )}
-      <p className="muted small" style={{ marginTop: 8 }}>“Aula compartilhada”: um segundo professor dá as mesmas aulas junto com o titular (ex.: Inglês com o polivalente); o sistema não coloca nenhum dos dois em outra turma nesses horários. ★ = o professor tem esta disciplina no cadastro. "Máx. por dia" é uma restrição obrigatória; "preferir duplas" é preferência. Alterações aqui aparecem automaticamente nas atribuições do professor.</p>
+      <p className="muted small" style={{ marginTop: 8 }}>“Aula compartilhada”: um segundo professor dá as mesmas aulas junto com o titular (ex.: Inglês com o polivalente); o sistema não coloca nenhum dos dois em outra turma nesses horários. ★ = o professor tem esta disciplina no cadastro. "Máx./dia" é uma restrição obrigatória. "Geminadas" (disciplinas com mais de 1 aula, exceto polivalente): sim = aulas em duplas; não = nunca duas aulas seguidas no mesmo dia; é uma preferência forte, atendida sempre que possível. Alterações aqui aparecem automaticamente nas atribuições do professor.</p>
       {copy && <CopyMatrix targetId={classId} onClose={() => setCopy(false)} />}
     </Card>
   );
@@ -186,7 +194,7 @@ export default function MatrixPage() {
       <PageHeader title="Matriz curricular" subtitle="Informe, para cada turma, as disciplinas, os professores e a quantidade de aulas semanais. Os dados são os mesmos das atribuições no cadastro de professores." />
       <Tabs value={tab} onChange={setTab} items={[{ id: 'matriz', label: 'Matriz por turma' }, { id: 'disciplinas', label: `Disciplinas (${data.subjects.length})` }]} />
       {tab === 'disciplinas' ? <SubjectsTab /> : !classes.length ? <Empty>Cadastre as turmas primeiro.</Empty> : (
-        <div className="split">
+        <div className="split matrix-split">
           <Card title="Turmas">
             <div className="list-sel">
               {data.periods.map((p) => (

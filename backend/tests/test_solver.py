@@ -378,3 +378,43 @@ def test_shared_lesson_overload_detected():
     b.assign("B", "X", "MAT", 1)
     issues = precheck(ProblemIn.model_validate(b.build()))
     assert any(i.category == "matematica" and "Prof. Inglês" in i.message for i in issues)  # 7 aulas em 6 horários
+
+
+# ------------------------------------------------------- aulas geminadas
+def _geminadas(opt):
+    b = SchoolBuilder()
+    b.cls("A", "6º A", "T", 30)
+    b.teacher("P", "Prof P", ["T"])
+    b.teacher("Q", "Prof Q", ["T"])
+    b.assign("A", "P", "MAT", 4, double=opt)
+    b.assign("A", "Q", "OUT", 26)
+    return b.build()
+
+
+def _seguidas(p, res):
+    aid = p["assignments"][0]["id"]
+    by_day = {}
+    for e in res["entries"]:
+        if e["refId"] == aid:
+            by_day.setdefault(e["day"], []).append(e["slot"])
+    pares = sum(1 for sl in by_day.values() for s in sl if s + 1 in sl)
+    return by_day, pares
+
+
+def test_geminadas_sim_forma_duplas():
+    p = _geminadas("preferir")
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    _, pares = _seguidas(p, res)
+    assert pares == 2  # 4 aulas = 2 duplas
+
+
+def test_geminadas_nao_evita_aulas_seguidas():
+    p = _geminadas("evitar")
+    p["assignments"][0]["lessons"] = 8  # 8 aulas em 5 dias: obrigatoriamente 2 no mesmo dia em alguns dias
+    p["assignments"][1]["lessons"] = 22
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    by_day, pares = _seguidas(p, res)
+    assert any(len(sl) > 1 for sl in by_day.values())
+    assert pares == 0  # mesmo com 2 no mesmo dia, nunca seguidas

@@ -81,7 +81,8 @@ class AssignmentIn(BaseModel):
     lessons: int = Field(ge=0)
     coTeacherId: Optional[str] = None  # aula compartilhada: os dois professores ficam ocupados
     maxPerDay: Optional[int] = None  # obrigatório
-    double: Literal["indiferente", "preferir"] = "indiferente"
+    # aulas geminadas: "preferir" = sim (duplas), "evitar" = não (nunca seguidas no mesmo dia)
+    double: Literal["indiferente", "preferir", "evitar"] = "indiferente"
 
 
 class ActivityIn(BaseModel):
@@ -119,6 +120,8 @@ class Weights(BaseModel):
     holes: int = 0
     double: int = 0
     softLimits: int = 0
+    # aulas geminadas sim/não escolhidas na matriz: preferência forte, com o mesmo peso em todas as prioridades
+    geminadas: int = 300
 
 
 class OptionsIn(BaseModel):

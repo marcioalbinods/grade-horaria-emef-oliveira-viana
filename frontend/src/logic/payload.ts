@@ -1,7 +1,7 @@
 // Converte os dados da aplicação no formato aceito pelo motor de otimização.
 import type { AppData, Entry, StrategyId } from '../types';
 import { jeifInfo } from './jeif';
-import { parseSlotKey } from './util';
+import { geminadasOf, parseSlotKey } from './util';
 
 export interface SolveOptions {
   strategies: StrategyId[];
@@ -53,7 +53,7 @@ export function buildProblem(data: AppData, opts: SolveOptions) {
     .map((a) => ({
       id: a.id, classId: a.classId, teacherId: a.teacherId!, subjectId: a.subjectId, lessons: a.lessons,
       coTeacherId: a.coTeacherId && a.coTeacherId !== a.teacherId && teacherIds.has(a.coTeacherId) ? a.coTeacherId : null,
-      maxPerDay: a.maxPerDay, double: a.double,
+      maxPerDay: a.maxPerDay, double: geminadasOf(a, data.subjects.find((s) => s.id === a.subjectId)),
     }));
   const activities = data.activities
     .filter((r) => r.inGrid && r.qty > 0 && teacherIds.has(r.teacherId) && periodIds.has(r.periodId))
