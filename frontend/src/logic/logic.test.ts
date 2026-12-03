@@ -15,9 +15,9 @@ import { computeMetrics } from './metrics';
 import { deleteClasses, deletePeriod, deleteSubject, deleteTeacher, trimPeriodSlots } from './mutations';
 import { buildProblem } from './payload';
 import { buildReport, REPORTS } from './reports';
-import { entryKey } from './util';
+import { entryKey, geminadasOf } from './util';
 import { workloadReport } from './workload';
-import { jeifInfo } from './jeif';
+import { jeifCommonBlocked, jeifInfo, jeifResolve } from './jeif';
 import { findJeif } from './importer';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,11 +51,11 @@ describe('estrutura inicial', () => {
     const m = d.classes.filter((c) => c.periodId === 'per_manha');
     const t = d.classes.filter((c) => c.periodId === 'per_tarde');
     expect(m).toHaveLength(15);
-    expect(t).toHaveLength(15);
+    expect(t.map((c) => c.name)).toEqual(['4º C', '5º A', '5º B', '5º C', '6º A', '6º B', '6º C', '7º A', '8º A', '8º B', '8º C', '9º A', '9º B', '9º C']);
+    expect(t.every((c) => c.weeklyLessons === 30)).toBe(true);
     expect(m.filter((c) => c.weeklyLessons === 40)).toHaveLength(13);
     expect(m.filter((c) => c.weeklyLessons === 27).map((c) => c.name)).toEqual(['4º A', '4º B']);
-    expect(t.find((c) => c.weeklyLessons === 24)?.name).toBe('4º A');
-    expect(d.pending).toHaveLength(2);
+    expect(d.pending).toHaveLength(0);
     expect(d.periods[0].slots).toHaveLength(8);
     expect(d.periods[1].slots).toHaveLength(6);
     expect(d.periods.every((p) => p.slots.every((s) => s.start === '' && s.end === ''))).toBe(true);
@@ -157,7 +157,7 @@ describe('verificações prévias', () => {
   it('estrutura inicial: só pendências, nenhum erro impeditivo inventado', () => {
     const issues = checkData(initialData());
     expect(issues.filter(isBlocking)).toEqual([]);
-    expect(issues.some((i) => /quantidade de turmas pendente/.test(i.message))).toBe(true);
+    expect(issues.some((i) => /sem horário de início\/término/.test(i.message))).toBe(true);
   });
   it('detecta professor fora do período, matriz excedente e aulas que não cabem', () => {
     const { data } = tiny();
@@ -189,7 +189,7 @@ describe('consistência entre módulos', () => {
     expect(data.schedules[0].entries).toHaveLength(0);
     const d2 = initialData();
     deleteClasses(d2, new Set([d2.classes[0].id]));
-    expect(d2.classes).toHaveLength(29);
+    expect(d2.classes).toHaveLength(28);
     deletePeriod(d2, 'per_manha');
     expect(d2.classes.every((c) => c.periodId === 'per_tarde')).toBe(true);
   });
@@ -215,7 +215,7 @@ describe('payload para o motor', () => {
   });
   it('gera o problema da demonstração para o teste integrado do backend', () => {
     const p = buildProblem(demoData(), { strategies: ['equilibrada'], timeLimit: 30, locks: [] });
-    expect(p.classes).toHaveLength(30);
+    expect(p.classes).toHaveLength(29);
     const out = resolve(here, '../../../backend/tests/data/demo_problem.json');
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify(p));
@@ -242,7 +242,7 @@ describe('importação de planilhas', () => {
       wb.Sheets[name] = XLSX.utils.aoa_to_sheet(rows);
     };
     put('Disciplinas', [['Nome', 'Sigla', 'Cor'], ['Matemática', 'MAT', '#123456'], ['Matemática', 'MAT', ''], ['Arte', 'ART', 'azul']]);
-    put('Turmas', [['Período', 'Ano/Série', 'Turma', 'Aulas semanais', 'Aulas diárias (máx.)'], ['Tarde', '2º ano', 'A', 30, ''], ['Tarde', '1º ano', 'A', 30, ''], ['Noite', '1º ano', 'A', 30, '']]);
+    put('Turmas', [['Período', 'Ano/Série', 'Turma', 'Aulas semanais', 'Aulas diárias (máx.)'], ['Tarde', '2º ano', 'A', 30, ''], ['Tarde', '5º ano', 'A', 30, ''], ['Noite', '1º ano', 'A', 30, '']]);
     put('Professores', [['Nome', 'Disciplinas', 'Períodos', 'Dias de trabalho', 'Carga total', 'Aulas regulares', 'H.A.', 'CCH', 'HL'], ['Prof. Teste', 'Matemática', 'Tarde', 'Seg;Ter;Qua', 20, 18, 2, '', ''], ['Sem Período', 'Arte', '', '', '', '', '', '', '']]);
     put('Atribuições', [['Professor', 'Período', 'Turma', 'Disciplina', 'Aulas semanais', 'Máx. por dia'], ['Prof. Teste', 'Tarde', '2º A', 'Matemática', 5, 2], ['Desconhecido', 'Tarde', '1º A', 'Matemática', 5, '']]);
     const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
@@ -374,5 +374,122 @@ describe('JEIF', () => {
     expect(findJeif(data, '2')).toBe('jeif_2');
     expect(findJeif(data, '')).toBeUndefined();
     expect(findJeif(data, 'Grupo IX')).toBeNull();
+  });
+});
+
+describe('aula compartilhada', () => {
+  function shared() {
+    const { data } = tiny();
+    // segundo professor (Inglês) compartilha a2 com a titular (Ana)
+    data.teachers.push({ ...structuredClone(data.teachers[0]), id: 't2', name: 'Bruno', jeifGroupId: null, availability: { ...structuredClone(data.teachers[0].availability), unavailable: [] } });
+    data.assignments[1].coTeacherId = 't2';
+    data.assignments.push({ id: 'a3', classId: data.classes[0].id, subjectId: 's1', teacherId: 't2', lessons: 0, maxPerDay: null, double: 'indiferente', coTeacherId: null });
+    return data;
+  }
+  it('o segundo professor fica ocupado: não pode estar em outra turma no mesmo horário', () => {
+    const data = shared();
+    data.assignments[2].lessons = 1;
+    data.classes[0].weeklyLessons = 3;
+    const E = (refId: string, day: number, slot: number): Entry => ({ kind: 'aula', refId, periodId: 'per_tarde', day, slot });
+    const base = [E('a1', 0, 1), E('a1', 2, 1), E('a2', 0, 2), E('a2', 0, 3)];
+    // Bruno (t2) em a3 na turma 1 no mesmo horário da aula compartilhada a2 (turma 2): conflito
+    const bad = [...base, E('a3', 0, 2)];
+    expect(validateSchedule(data, bad).some((v) => /Bruno está em 2 lugares/.test(v.message))).toBe(true);
+    const good = [...base, E('a3', 1, 4)];
+    expect(validateSchedule(data, good).filter((v) => v.severity === 'conflito')).toEqual([]);
+  });
+  it('conta para os dois professores e segue para o motor', () => {
+    const data = shared();
+    const { entries } = tiny();
+    const m = computeMetrics(data, entries);
+    expect(m.teachers.get('t2')!.lessons).toBe(2);
+    expect(workloadReport(data, data.teachers[1]).assignedLessons).toBe(2);
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    expect(p.assignments.find((a) => a.id === 'a2')!.coTeacherId).toBe('t2');
+    expect(p.assignments.find((a) => a.id === 'a1')!.coTeacherId).toBeNull();
+  });
+  it('professor compartilhado fora do período vira erro de cadastro', () => {
+    const data = shared();
+    data.teachers[1].periodIds = ['per_manha'];
+    expect(checkData(data).some((i) => i.category === 'cadastro' && /Bruno compartilha/.test(i.message))).toBe(true);
+  });
+});
+
+describe('aulas geminadas (sim / não / indiferente)', () => {
+  it('não vale para o polivalente nem para disciplina de 1 aula', () => {
+    const pol = { id: 'p', name: 'Polivalente', short: 'POL', color: '#000' };
+    const pol2 = { id: 'p2', name: 'Polivalente (regência)', short: 'REG', color: '#000' };
+    const ingc = { id: 'i', name: 'Inglês compartilhado (polivalente + inglês)', short: 'INGC', color: '#000' };
+    const mat = { id: 'm', name: 'Matemática', short: 'MAT', color: '#000' };
+    expect(geminadasOf({ double: 'preferir', lessons: 25 }, pol)).toBe('indiferente');
+    expect(geminadasOf({ double: 'evitar', lessons: 23 }, pol2)).toBe('indiferente');
+    expect(geminadasOf({ double: 'preferir', lessons: 1 }, mat)).toBe('indiferente');
+    expect(geminadasOf({ double: 'preferir', lessons: 2 }, ingc)).toBe('preferir');
+    expect(geminadasOf({ double: 'evitar', lessons: 5 }, mat)).toBe('evitar');
+  });
+  it('relatório de preferências indica se "sim" e "não" foram atendidos', () => {
+    const { data, entries } = tiny();
+    // a2: 2 aulas seguidas na segunda (aulas 2 e 3)
+    data.assignments[1].double = 'evitar';
+    let m = computeMetrics(data, entries);
+    expect(m.preferences.find((p) => /geminadas: não/.test(p.text))?.met).toBe(false);
+    data.assignments[1].double = 'preferir';
+    m = computeMetrics(data, entries);
+    expect(m.preferences.find((p) => /geminadas: sim/.test(p.text))?.met).toBe(true);
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    expect(p.assignments.find((a) => a.id === 'a2')!.double).toBe('preferir');
+  });
+});
+
+describe('JEIF com 1ª e 2ª opção', () => {
+  function comHorarios() {
+    const { data, entries } = tiny();
+    data.periods[1].slots = demoData().periods[1].slots;
+    data.periods[0].slots = demoData().periods[0].slots;
+    return { data, entries };
+  }
+  it('a grade usa a 1ª opção que ela respeita', () => {
+    const { data, entries } = comHorarios();
+    // 1ª opção Grupo II (14h–15h30): a grade tem aula na segunda 14:15 → incompatível; 2ª opção Grupo I: compatível
+    data.teachers[0].jeifGroupId = 'jeif_2';
+    data.teachers[0].jeifGroupId2 = 'jeif_1';
+    const r = jeifResolve(data, data.teachers[0], entries);
+    expect(r.chosenIndex).toBe(1);
+    expect(r.info.group?.name).toBe('Grupo I');
+    expect(validateSchedule(data, entries).some((v) => /JEIF/.test(v.message))).toBe(false);
+    // sem 2ª opção, a mesma grade tem conflito de JEIF
+    data.teachers[0].jeifGroupId2 = null;
+    expect(validateSchedule(data, entries).some((v) => /está em JEIF/.test(v.message))).toBe(true);
+  });
+  it('envia as duas opções ao motor e só conta como perdido o horário bloqueado nas duas', () => {
+    const { data } = comHorarios();
+    data.teachers[0].jeifGroupId = 'jeif_2';
+    data.teachers[0].jeifGroupId2 = 'jeif_1';
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    const t = p.teachers[0];
+    expect(t.jeifOptions.map((o) => o.name)).toEqual(['Grupo II', 'Grupo I']);
+    expect(t.jeifOptions[0].blocked).toHaveLength(12);
+    expect(t.jeifBlocked).toEqual([]);
+    expect(jeifCommonBlocked(data, data.teachers[0]).size).toBe(0);
+  });
+});
+
+describe('dias por semana', () => {
+  it('acusa conflito quando o professor fica com aulas em mais dias que o definido', () => {
+    const { data, entries } = tiny(); // Ana: aulas na segunda e na quarta
+    data.teachers[0].availability.daysPerWeek = 1;
+    expect(validateSchedule(data, entries).some((v) => /trabalha 1 dia\(s\) por semana/.test(v.message))).toBe(true);
+    data.teachers[0].availability.daysPerWeek = 2;
+    expect(validateSchedule(data, entries).some((v) => /por semana/.test(v.message))).toBe(false);
+    const p = buildProblem(data, { strategies: ['janelas'], timeLimit: 10, locks: [] });
+    expect(p.teachers[0].daysPerWeek).toBe(2);
+  });
+  it('verificação prévia: aulas que não cabem em N dias', () => {
+    const { data } = tiny();
+    data.classes[0].weeklyLessons = 30;
+    data.assignments[0].lessons = 14;
+    data.assignments[0].maxPerDay = null;
+    data.teachers[0].availability.daysPerWeek = 2; // 2 dias × 6 aulas = 12 < 14 + 2 + 1 (HL)
+    expect(checkData(data).some((i) => i.category === 'matematica' && /2 dia\(s\) por semana/.test(i.message))).toBe(true);
   });
 });

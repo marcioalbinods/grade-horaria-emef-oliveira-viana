@@ -43,8 +43,8 @@ export function demoData(): AppData {
     d.teachers.push(t);
     return t;
   };
-  const A = (classId: string, t: Teacher, subjectId: string, lessons: number, maxPerDay: number | null = null) => {
-    const a: Assignment = { id: uid('atr'), classId, subjectId, teacherId: t.id, lessons, maxPerDay, double: 'indiferente' };
+  const A = (classId: string, t: Teacher, subjectId: string, lessons: number, maxPerDay: number | null = null, coTeacherId: string | null = null) => {
+    const a: Assignment = { id: uid('atr'), classId, subjectId, teacherId: t.id, coTeacherId, lessons, maxPerDay, double: 'indiferente' };
     d.assignments.push(a);
     return a;
   };
@@ -87,16 +87,13 @@ export function demoData(): AppData {
   const initial = tardeClasses.filter((c) => gradeNum(c.gradeId) <= 5);
   const finals = tardeClasses.filter((c) => gradeNum(c.gradeId) >= 6);
   for (const c of initial) {
-    const g = gradeNum(c.gradeId);
     const reg = T([tarde.id], [POL]);
-    const base = g === 1 ? 22 : g === 4 ? 17 : 23;
+    const base = c.weeklyLessons - 7; // regente + Ed. Física (3) + Arte (2) + Inglês (2)
     A(c.id, reg, POL, base);
     A(c.id, EF3, EF, 3, 1);
     A(c.id, AR2, ART, 2);
-    A(c.id, IN1, ING, 2);
-    if (g === 1) A(c.id, LE2, LEI, 1);
+    A(c.id, reg, ING, 2, null, IN1.id); // Inglês compartilhado: regente + professor de Inglês
     R(reg, 'HL', tarde.id, 1, { position: 'inicio_ou_fim_periodo' });
-    if (g === 4) c.freePosition = 'fim';
   }
   const groups: [string, number, typeof finals[]][] = [
     [POR, 6, [finals.slice(0, 3), finals.slice(3, 6), finals.slice(6)]],
@@ -130,6 +127,9 @@ export function demoData(): AppData {
   specialists[MAT][1].jeifGroupId = 'jeif_3'; // Grupo III, tarde: aulas até a última aula de seg a qui
   specialists[GEO][0].jeifGroupId = 'jeif_2'; // Grupo II: sem aulas das 14h às 15h30 de seg a qui
   LE1.jeifGroupId = 'jeif_1'; // Grupo I: sem aulas das 10h30 às 12h de seg a qui
+  IN2.jeifGroupId = 'jeif_2'; // 1ª opção Grupo II...
+  IN2.jeifGroupId2 = 'jeif_3'; // ...2ª opção Grupo III: o motor escolhe a que couber
+  specialists[HIS][1].availability.daysPerWeek = 3; // trabalha 3 dias por semana
   for (const t of d.teachers) {
     if (t.workload.regular == null) {
       const les = d.assignments.filter((a) => a.teacherId === t.id).reduce((s, a) => s + a.lessons, 0);

@@ -30,8 +30,8 @@ from .precheck import precheck
 from .schemas import ProblemIn
 from .solver import STRATEGY_WEIGHTS, diagnose, solve_strategy
 
-VERSION = "1.1.0"
-FEATURES = ["jeif"]  # recursos que a interface exige do motor
+VERSION = "1.3.0"
+FEATURES = ["jeif", "aula_compartilhada", "jeif_opcoes", "dias_por_semana"]  # recursos que a interface exige do motor
 
 app = FastAPI(title="Grade Horária – EMEF Oliveira Viana", version=VERSION)
 _cors = {"allow_origins": ["*"], "allow_methods": ["*"], "allow_headers": ["*"]}

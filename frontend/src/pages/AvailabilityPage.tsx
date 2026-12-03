@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { SlotPicker } from '../components/SlotPicker';
 import { Card, Check, Empty, Field, NumInput, PageHeader } from '../components/ui';
 import { useData, useStore } from '../store';
-import { jeifInfo, jeifLabel } from '../logic/jeif';
+import { jeifCommonBlocked, jeifInfoFor, jeifLabel, jeifOptions } from '../logic/jeif';
 import type { Availability, Limit } from '../types';
 
 function LimitEditor(props: { label: string; value: Limit | null; max: number; onChange: (l: Limit | null) => void }) {
@@ -40,7 +40,9 @@ export default function AvailabilityPage() {
   const av = t?.availability;
   const set = (fn: (a: Availability) => void) => t && update((d) => fn(d.teachers.find((x) => x.id === t.id)!.availability));
   const days = data.school.days;
-  const jeif = t ? jeifInfo(data, t) : null;
+  const jeifOpts = t ? jeifOptions(data, t) : [];
+  const jeifSets = t ? jeifOpts.map((g) => jeifInfoFor(data, t, g).blocked) : [];
+  const jeifAll = t ? jeifCommonBlocked(data, t) : new Set<string>();
   const maxSlots = t ? t.periodIds.reduce((s, pid) => s + (data.periods.find((p) => p.id === pid)?.slots.length ?? 0), 0) : 0;
 
   return (
@@ -72,7 +74,13 @@ export default function AvailabilityPage() {
                 <div>{t.periodIds.map((pid) => data.periods.find((p) => p.id === pid)?.name).join(', ') || <span className="err-text">nenhum</span>} <button className="btn link" onClick={() => go('professores', t.id)}>alterar no cadastro</button></div>
               </Field>
               <Field label="JEIF">
-                <div>{jeifLabel(jeif?.group ?? null, days)}{jeif?.group && <> — horários marcados como <b>JEIF</b> na grade abaixo não recebem aulas.</>} <button className="btn link" onClick={() => go('professores', t.id)}>alterar no cadastro</button></div>
+                <div>
+                  {jeifOpts.length === 0 && 'Não faz JEIF'}
+                  {jeifOpts.map((g, i) => <div key={g.id}>{jeifOpts.length > 1 && <b>{i + 1}ª opção: </b>}{jeifLabel(g, days)}</div>)}
+                  {jeifOpts.length === 1 && <>Horários marcados como <b>JEIF</b> na grade abaixo não recebem aulas.</>}
+                  {jeifOpts.length > 1 && <>Na grade abaixo: <b>JEIF 1</b> / <b>JEIF 2</b> = horário de cada opção; o sistema escolhe uma delas na montagem.</>}
+                  {' '}<button className="btn link" onClick={() => go('professores', t.id)}>alterar no cadastro</button>
+                </div>
               </Field>
               {t.periodIds.map((pid) => {
                 const p = data.periods.find((x) => x.id === pid);
@@ -99,7 +107,9 @@ export default function AvailabilityPage() {
                       onSlot={(s) => toggleMany(days.map((_, d) => `${pid}|${d}|${s}`))}
                       look={(d, s) => {
                         const k = `${pid}|${d}|${s}`;
-                        if (jeif?.blocked.has(k)) return { cls: 'off', text: 'JEIF', title: `JEIF ${jeif.group?.name} (${jeif.group?.start}–${jeif.group?.end})` };
+                        if (jeifAll.has(k)) return { cls: 'off', text: 'JEIF', title: 'Horário de JEIF' };
+                        const inOpt = jeifSets.findIndex((st) => st.has(k));
+                        if (inOpt >= 0) return { cls: 'off', text: `JEIF ${inOpt + 1}`, title: `Horário da ${inOpt + 1}ª opção de JEIF (${jeifOpts[inOpt].name})` };
                         if ((lo != null && s < lo) || (hi != null && s > hi)) return { cls: 'off', text: '—', title: 'Fora do horário de entrada/saída' };
                         if (av.unavailable.includes(k)) return { cls: 'bad', text: 'Indisp.' };
                         if (av.avoid.includes(k)) return { cls: 'pref', text: 'Evitar' };

@@ -24,6 +24,7 @@ export function newAvailability(days: number): Availability {
     maxConsecutive: null,
     preferredDays: [],
     maxDays: null,
+    daysPerWeek: null,
     preferConsecutive: false,
     avoidGaps: false,
   };
@@ -64,16 +65,16 @@ export function initialData(): AppData {
   }));
   const g = (n: number) => grades[n - 1];
   const classes: SchoolClass[] = [];
-  const add = (p: Period, n: number, qty: number, weekly: number) => {
-    for (let i = 0; i < qty; i++) classes.push(makeClass(p.id, g(n), 'ABCDEFGHIJ'[i], weekly));
+  const add = (p: Period, n: number, qty: number, weekly: number, firstLetter = 0) => {
+    for (let i = 0; i < qty; i++) classes.push(makeClass(p.id, g(n), 'ABCDEFGHIJ'[firstLetter + i], weekly));
   };
   add(manha, 1, 4, 40);
   add(manha, 2, 4, 40);
   add(manha, 3, 5, 40);
   add(manha, 4, 2, 27);
-  add(tarde, 1, 3, 30);
-  add(tarde, 4, 1, 24);
-  add(tarde, 5, 1, 30);
+  // Tarde: 4º C, 5º A–C, 6º A–C, 7º A, 8º A–C e 9º A–C, todas com 30 aulas semanais
+  add(tarde, 4, 1, 30, 2);
+  add(tarde, 5, 3, 30);
   add(tarde, 6, 3, 30);
   add(tarde, 7, 1, 30);
   add(tarde, 8, 3, 30);
@@ -103,10 +104,7 @@ export function initialData(): AppData {
     cycles: [],
     grades,
     classes,
-    pending: [
-      { id: uid('pend'), periodId: tarde.id, gradeId: g(2).id, weeklyLessons: 30, note: 'Quantidade de turmas pendente de informação' },
-      { id: uid('pend'), periodId: tarde.id, gradeId: g(3).id, weeklyLessons: 30, note: 'Quantidade de turmas pendente de informação' },
-    ],
+    pending: [],
     subjects: [],
     teachers: [],
     assignments: [],

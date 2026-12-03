@@ -173,7 +173,7 @@ export default function SolvePage() {
       .then((h) => {
         const missing = REQUIRED_FEATURES.filter((f) => !(h.features ?? []).includes(f));
         if (missing.length)
-          setServer({ ok: false, text: 'O motor de otimização instalado neste computador é de uma versão antiga e não conhece a JEIF. Baixe a versão atual do sistema (arquivo ZIP no GitHub), substitua a pasta e abra o "iniciar" novamente.' });
+          setServer({ ok: false, text: 'O motor de otimização instalado neste computador é de uma versão antiga e não conhece recursos novos (JEIF, aula compartilhada, dias por semana). Baixe a versão atual do sistema (arquivo ZIP no GitHub), substitua a pasta e abra o "iniciar" novamente.' });
         else setServer({ ok: true, text: `Motor de otimização conectado (versão ${h.version}, Google OR-Tools ${h.ortools}, ${h.solver}).` });
       })
       .catch((e) => setServer({ ok: false, text: String(e.message ?? e) }));

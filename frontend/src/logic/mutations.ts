@@ -32,7 +32,10 @@ export function deleteClasses(d: AppData, ids: Set<ID>) {
 }
 
 export function deleteTeacher(d: AppData, id: ID) {
-  for (const a of d.assignments) if (a.teacherId === id) a.teacherId = null;
+  for (const a of d.assignments) {
+    if (a.teacherId === id) a.teacherId = null;
+    if (a.coTeacherId === id) a.coTeacherId = null;
+  }
   deleteActivities(d, new Set(d.activities.filter((r) => r.teacherId === id).map((r) => r.id)));
   d.teachers = d.teachers.filter((t) => t.id !== id);
 }

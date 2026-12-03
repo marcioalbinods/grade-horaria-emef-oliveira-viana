@@ -32,11 +32,11 @@ function ok(cond, msg) {
   await page.goto(URL);
   await page.waitForSelector('text=Painel');
   ok(await page.locator('.stat', { hasText: 'Turmas – Manhã' }).locator('.stat-value').innerText() === '15', '15 turmas na manhã');
-  ok(await page.locator('.stat', { hasText: 'Turmas – Tarde' }).locator('.stat-value').innerText() === '15', '15 turmas na tarde');
-  ok(await page.getByText('quantidade de turmas pendente').count() >= 2, 'pendências de 2º e 3º anos da tarde exibidas');
+  ok(await page.locator('.stat', { hasText: 'Turmas – Tarde' }).locator('.stat-value').innerText() === '14', '14 turmas na tarde');
   await shot('painel-inicial');
   await nav('Cadastro de turmas');
-  await page.waitForSelector('text=Informar quantidade');
+  await page.waitForSelector('text=Tarde — 14 turma(s)');
+  ok(await page.locator('tr', { hasText: '4º C' }).locator('input').first().inputValue() === '30', '4º C da tarde com 30 aulas');
   await shot('turmas');
   await nav('Cadastro de períodos');
   await shot('periodos');

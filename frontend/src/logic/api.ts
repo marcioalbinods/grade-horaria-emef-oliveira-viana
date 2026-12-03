@@ -91,7 +91,7 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /** Recursos que esta versão da interface exige do motor. */
-export const REQUIRED_FEATURES = ['jeif'];
+export const REQUIRED_FEATURES = ['jeif', 'aula_compartilhada', 'jeif_opcoes', 'dias_por_semana'];
 
 export function health(serverUrl: string) {
   return req<{ ok: boolean; ortools: string; solver: string; version?: string; features?: string[] }>(`${base(serverUrl)}/api/health`);

@@ -52,6 +52,12 @@ class Limit(BaseModel):
     hard: bool = True
 
 
+class JeifOptionIn(BaseModel):
+    name: str
+    blocked: list[tuple[str, int, int]] = []
+    noGap: list[tuple[str, int]] = []
+
+
 class TeacherIn(BaseModel):
     id: str
     name: str
@@ -71,6 +77,10 @@ class TeacherIn(BaseModel):
     jeifName: Optional[str] = None
     jeifBlocked: list[tuple[str, int, int]] = []  # horários que coincidem com a JEIF
     jeifNoGap: list[tuple[str, int]] = []  # (periodo, dia): aulas devem ir até a última aula
+    # JEIF com 1ª e 2ª opção: o motor escolhe uma (preferindo a 1ª)
+    jeifOptions: list[JeifOptionIn] = []
+    # quantos dias por semana o professor trabalha (o motor escolhe quais; vale para os dois períodos)
+    daysPerWeek: Optional[int] = Field(default=None, ge=1, le=7)
 
 
 class AssignmentIn(BaseModel):
@@ -79,8 +89,10 @@ class AssignmentIn(BaseModel):
     teacherId: str
     subjectId: str
     lessons: int = Field(ge=0)
+    coTeacherId: Optional[str] = None  # aula compartilhada: os dois professores ficam ocupados
     maxPerDay: Optional[int] = None  # obrigatório
-    double: Literal["indiferente", "preferir"] = "indiferente"
+    # aulas geminadas: "preferir" = sim (duplas), "evitar" = não (nunca seguidas no mesmo dia)
+    double: Literal["indiferente", "preferir", "evitar"] = "indiferente"
 
 
 class ActivityIn(BaseModel):
@@ -118,6 +130,8 @@ class Weights(BaseModel):
     holes: int = 0
     double: int = 0
     softLimits: int = 0
+    # aulas geminadas sim/não escolhidas na matriz: preferência forte, com o mesmo peso em todas as prioridades
+    geminadas: int = 300
 
 
 class OptionsIn(BaseModel):

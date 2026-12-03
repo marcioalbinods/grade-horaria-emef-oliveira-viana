@@ -1,6 +1,7 @@
 // JEIF (Jornada Especial Integral de Formação): horários em que o professor
 // não pode ter aulas e regra de "sem horário vago" antes da JEIF.
-import type { AppData, JeifGroup, Period, Teacher } from '../types';
+import type { AppData, Entry, JeifGroup, Period, Teacher } from '../types';
+import { lessonTeachers } from './util';
 import { slotKey, toMinutes } from './util';
 
 export interface JeifInfo {
@@ -20,8 +21,13 @@ function periodComplete(p: Period) {
 }
 
 export function jeifGroupOf(data: AppData, t: Teacher): JeifGroup | null {
-  if (!t.jeifGroupId) return null;
-  return data.school.jeifGroups.find((g) => g.id === t.jeifGroupId) ?? null;
+  return jeifOptions(data, t)[0] ?? null;
+}
+
+/** Opções de JEIF do professor: 1ª opção e, se houver, 2ª opção (o sistema escolhe uma delas). */
+export function jeifOptions(data: AppData, t: Teacher): JeifGroup[] {
+  const ids = [t.jeifGroupId, t.jeifGroupId2].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
+  return ids.map((id) => data.school.jeifGroups.find((g) => g.id === id)).filter((g): g is JeifGroup => !!g);
 }
 
 export function jeifLabel(g: JeifGroup | null, days: string[]): string {
@@ -47,8 +53,9 @@ export function periodBeforeJeif(data: AppData, g: JeifGroup): Period | null {
   return best;
 }
 
-export function jeifInfo(data: AppData, t: Teacher): JeifInfo {
-  const out: JeifInfo = { group: jeifGroupOf(data, t), blocked: new Set(), noGap: [], missingTimes: [], invalid: null };
+/** Horários bloqueados e regra "sem vaga" de UM agrupamento de JEIF para o professor. */
+export function jeifInfoFor(data: AppData, t: Teacher, group: JeifGroup | null): JeifInfo {
+  const out: JeifInfo = { group, blocked: new Set(), noGap: [], missingTimes: [], invalid: null };
   const g = out.group;
   if (!g) return out;
   const js = toMinutes(g.start), je = toMinutes(g.end);
@@ -80,4 +87,57 @@ export function jeifInfo(data: AppData, t: Teacher): JeifInfo {
     if (before && t.periodIds.includes(before.id)) for (const d of days) out.noGap.push({ periodId: before.id, day: d });
   }
   return out;
+}
+
+/** Uma grade respeita esta opção de JEIF? (nenhum compromisso do professor no horário da JEIF
+ *  e, quando a regra vale, aulas do período anterior seguindo até a última aula) */
+function compatible(data: AppData, t: Teacher, info: JeifInfo, entries: Entry[]): boolean {
+  const occ = new Map<string, Set<number>>();
+  for (const e of entries) {
+    let mine = false;
+    if (e.kind === 'aula') mine = lessonTeachers(data.assignments.find((a) => a.id === e.refId)).includes(t.id);
+    else mine = data.activities.find((r) => r.id === e.refId)?.teacherId === t.id;
+    if (!mine) continue;
+    if (info.blocked.has(slotKey(e.periodId, e.day, e.slot))) return false;
+    const k = `${e.periodId}|${e.day}`;
+    if (!occ.has(k)) occ.set(k, new Set());
+    occ.get(k)!.add(e.slot);
+  }
+  for (const { periodId, day } of info.noGap) {
+    const sl = occ.get(`${periodId}|${day}`);
+    if (!sl || !sl.size) continue;
+    const n = data.periods.find((p) => p.id === periodId)?.slots.length ?? 0;
+    for (let s = Math.min(...sl); s < n; s++) if (!sl.has(s)) return false;
+  }
+  return true;
+}
+
+export interface JeifResolved {
+  info: JeifInfo; // opção em vigor
+  options: JeifInfo[];
+  chosenIndex: number; // 0 = 1ª opção, 1 = 2ª opção, -1 = não faz JEIF
+}
+
+/** Resolve a JEIF do professor. Com uma grade, usa a 1ª opção que ela respeita
+ *  (o motor escolhe entre as opções); sem grade, a 1ª opção. */
+export function jeifResolve(data: AppData, t: Teacher, entries?: Entry[]): JeifResolved {
+  const opts = jeifOptions(data, t).map((g) => jeifInfoFor(data, t, g));
+  if (!opts.length) return { info: jeifInfoFor(data, t, null), options: [], chosenIndex: -1 };
+  if (entries && opts.length > 1) {
+    const i = opts.findIndex((o) => compatible(data, t, o, entries));
+    if (i >= 0) return { info: opts[i], options: opts, chosenIndex: i };
+  }
+  return { info: opts[0], options: opts, chosenIndex: 0 };
+}
+
+/** JEIF em vigor para o professor (considerando a grade, quando informada). */
+export function jeifInfo(data: AppData, t: Teacher, entries?: Entry[]): JeifInfo {
+  return jeifResolve(data, t, entries).info;
+}
+
+/** Horários bloqueados em TODAS as opções (usado nas contas de disponibilidade). */
+export function jeifCommonBlocked(data: AppData, t: Teacher): Set<string> {
+  const opts = jeifOptions(data, t).map((g) => jeifInfoFor(data, t, g));
+  if (!opts.length) return new Set();
+  return new Set([...opts[0].blocked].filter((k) => opts.every((o) => o.blocked.has(k))));
 }

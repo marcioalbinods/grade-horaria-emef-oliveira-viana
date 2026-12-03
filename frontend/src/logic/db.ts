@@ -100,11 +100,11 @@ export function normalizeData(raw: unknown): AppData {
     pending: r.pending ?? [],
     subjects: r.subjects ?? [],
     teachers: (r.teachers ?? []).map((t) => ({
-      ...withDefaults({ subjectIds: [], periodIds: [], notes: '', jeifGroupId: null }, t),
+      ...withDefaults({ subjectIds: [], periodIds: [], notes: '', jeifGroupId: null, jeifGroupId2: null }, t),
       workload: { ...newWorkload(), ...(t.workload ?? {}) },
       availability: { ...newAvailability(days), ...(t.availability ?? {}) },
     })),
-    assignments: (r.assignments ?? []).map((a) => withDefaults({ maxPerDay: null, double: 'indiferente' }, a)),
+    assignments: (r.assignments ?? []).map((a) => withDefaults({ maxPerDay: null, double: 'indiferente', coTeacherId: null }, a)),
     activities: (r.activities ?? []).map((a) =>
       withDefaults({ inGrid: true, days: [], slots: [], position: 'qualquer', mode: 'flexivel', fixed: [], maxPerDay: null, classId: null, notes: '' }, a),
     ),

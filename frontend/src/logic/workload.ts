@@ -32,7 +32,7 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).repla
 
 export function workloadReport(data: AppData, t: Teacher): WorkloadReport {
   const cfg = data.school.workload;
-  const assigned = data.assignments.filter((a) => a.teacherId === t.id).reduce((s, a) => s + a.lessons, 0);
+  const assigned = data.assignments.filter((a) => a.teacherId === t.id || (a.coTeacherId === t.id && a.teacherId !== t.id)).reduce((s, a) => s + a.lessons, 0);
   const acts = data.activities.filter((r) => r.teacherId === t.id);
   const sumType = (type: string) => acts.filter((r) => r.type === type).reduce((s, r) => s + r.qty, 0);
   const othersDeclared = t.workload.others.reduce((s, o) => s + (Number(o.qty) || 0), 0);

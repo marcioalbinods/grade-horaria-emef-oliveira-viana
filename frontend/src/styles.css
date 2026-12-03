@@ -294,3 +294,12 @@ details summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
   .print-break { break-after: page; }
   table.sched { min-width: 0; }
 }
+
+/* matriz curricular: caixas de seleção legíveis */
+.matrix-tbl td:nth-child(1) select { min-width: 150px; }
+.matrix-tbl td:nth-child(2) select { min-width: 210px; }
+.matrix-tbl td:nth-child(4) select { min-width: 180px; }
+.matrix-tbl td { padding: 6px 5px; }
+.matrix-split { grid-template-columns: 210px minmax(0, 1fr); }
+@media (max-width: 1000px) { .matrix-split { grid-template-columns: 1fr; } }
+.matrix-tbl .input.num { width: 62px; }

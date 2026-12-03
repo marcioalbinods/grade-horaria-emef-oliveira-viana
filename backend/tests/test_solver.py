@@ -337,3 +337,154 @@ def test_jeif_blocked_counted_in_precheck():
     b.p["assignments"][2]["lessons"] = 14  # J2: 14 + 8 = 22 > 30 - 12 = 18 horários
     issues = precheck(ProblemIn.model_validate(b.build()))
     assert any(i.category == "matematica" and "Prof. JEIF II" in i.message for i in issues)
+
+
+# ------------------------------------------------------- aula compartilhada
+def test_shared_lesson_occupies_both_teachers():
+    """2 aulas de Inglês compartilhadas (regente + professor de Inglês) em duas turmas:
+    o professor de Inglês nunca pode estar nas duas ao mesmo tempo nem fora da disponibilidade."""
+    b = SchoolBuilder()
+    b.p["days"] = ["Segunda", "Terça"]
+    b.cls("A", "4º C", "T", 12)
+    b.cls("B", "5º A", "T", 12)
+    b.teacher("RA", "Regente A", ["T"])
+    b.teacher("RB", "Regente B", ["T"])
+    b.teacher("IN", "Prof. Inglês", ["T"], unavailable=[["T", 0, s] for s in range(6)])  # só terça
+    b.assign("A", "RA", "POL", 10)
+    b.assign("A", "RA", "INGC", 2, coTeacherId="IN")
+    b.assign("B", "RB", "POL", 10)
+    b.assign("B", "RB", "INGC", 2, coTeacherId="IN")
+    p = b.build()
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    a_shared = {a["id"] for a in p["assignments"] if a.get("coTeacherId")}
+    slots = [(e["day"], e["slot"]) for e in res["entries"] if e["refId"] in a_shared]
+    assert len(slots) == 4 and len(set(slots)) == 4  # nunca duas turmas no mesmo horário
+    assert all(d == 1 for d, _ in slots)  # só na terça (disponibilidade do professor de Inglês)
+
+
+def test_shared_lesson_overload_detected():
+    """Professor de Inglês com aulas próprias lotando a terça + aulas compartilhadas: impossível."""
+    b = SchoolBuilder()
+    b.p["days"] = ["Segunda"]
+    b.cls("A", "4º C", "T", 6)
+    b.cls("B", "6º A", "T", 6)
+    b.teacher("RA", "Regente A", ["T"])
+    b.teacher("IN", "Prof. Inglês", ["T"])
+    b.teacher("X", "Prof. X", ["T"])
+    b.assign("A", "RA", "POL", 4)
+    b.assign("A", "RA", "INGC", 2, coTeacherId="IN")
+    b.assign("B", "IN", "ING", 5)
+    b.assign("B", "X", "MAT", 1)
+    issues = precheck(ProblemIn.model_validate(b.build()))
+    assert any(i.category == "matematica" and "Prof. Inglês" in i.message for i in issues)  # 7 aulas em 6 horários
+
+
+# ------------------------------------------------------- aulas geminadas
+def _geminadas(opt):
+    b = SchoolBuilder()
+    b.cls("A", "6º A", "T", 30)
+    b.teacher("P", "Prof P", ["T"])
+    b.teacher("Q", "Prof Q", ["T"])
+    b.assign("A", "P", "MAT", 4, double=opt)
+    b.assign("A", "Q", "OUT", 26)
+    return b.build()
+
+
+def _seguidas(p, res):
+    aid = p["assignments"][0]["id"]
+    by_day = {}
+    for e in res["entries"]:
+        if e["refId"] == aid:
+            by_day.setdefault(e["day"], []).append(e["slot"])
+    pares = sum(1 for sl in by_day.values() for s in sl if s + 1 in sl)
+    return by_day, pares
+
+
+def test_geminadas_sim_forma_duplas():
+    p = _geminadas("preferir")
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    _, pares = _seguidas(p, res)
+    assert pares == 2  # 4 aulas = 2 duplas
+
+
+def test_geminadas_nao_evita_aulas_seguidas():
+    p = _geminadas("evitar")
+    p["assignments"][0]["lessons"] = 8  # 8 aulas em 5 dias: obrigatoriamente 2 no mesmo dia em alguns dias
+    p["assignments"][1]["lessons"] = 22
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    by_day, pares = _seguidas(p, res)
+    assert any(len(sl) > 1 for sl in by_day.values())
+    assert pares == 0  # mesmo com 2 no mesmo dia, nunca seguidas
+
+
+
+# ------------------------------------------------------- JEIF com duas opções
+def test_jeif_two_options_solver_picks_the_feasible_one():
+    """1ª opção (Grupo II) bloqueia as 3 primeiras aulas da tarde de seg a qui; o professor
+    tem 20 aulas e só está disponível nessas aulas e na sexta: só a 2ª opção (Grupo I,
+    que não coincide com a tarde) permite a grade."""
+    b = SchoolBuilder()
+    b.cls("A", "6º A", "T", 30)
+    b.teacher("J", "Prof. Duas Opções", ["T"],
+              unavailable=[["T", d, s] for d in range(4) for s in (3, 4, 5)],
+              jeifOptions=[{"name": "Grupo II", "blocked": [["T", d, s] for d in range(4) for s in (0, 1, 2)], "noGap": []},
+                           {"name": "Grupo I", "blocked": [], "noGap": []}])
+    b.teacher("X", "Prof X", ["T"])
+    b.assign("A", "J", "MAT", 16)
+    b.assign("A", "X", "POR", 14)
+    p = b.build()
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    assert res["jeifChoice"] == {"J": 1}
+
+
+def test_jeif_two_options_prefers_first_when_possible():
+    b = SchoolBuilder()
+    b.cls("A", "6º A", "T", 30)
+    b.teacher("J", "Prof. Duas Opções", ["T"],
+              jeifOptions=[{"name": "Grupo I", "blocked": [], "noGap": []},
+                           {"name": "Grupo II", "blocked": [["T", d, s] for d in range(4) for s in (0, 1, 2)], "noGap": []}])
+    b.teacher("X", "Prof X", ["T"])
+    b.assign("A", "J", "MAT", 6)
+    b.assign("A", "X", "POR", 24)
+    p = b.build()
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    assert res["jeifChoice"] == {"J": 0}
+
+
+# ------------------------------------------------------- dias por semana
+def test_days_per_week_same_days_for_both_periods():
+    """Professor de manhã e tarde com 3 dias por semana: todas as aulas em no máximo 3 dias."""
+    b = SchoolBuilder()
+    b.cls("M", "1º A", "M", 8)
+    b.cls("T", "6º A", "T", 6)
+    b.teacher("P", "Prof. 3 dias", ["M", "T"], daysPerWeek=3)
+    b.teacher("Q", "Prof Q", ["M", "T"])
+    b.assign("M", "P", "ING", 6)
+    b.assign("M", "Q", "X", 2)
+    b.assign("T", "P", "ING", 5)
+    b.assign("T", "Q", "Y", 1)
+    p = b.build()
+    res = solve(p, tl=10)
+    assert_valid(p, res)
+    a_t = {a["id"]: a["teacherId"] for a in p["assignments"]}
+    dias = {e["day"] for e in res["entries"] if a_t[e["refId"]] == "P"}
+    assert len(dias) <= 3
+    dm = {e["day"] for e in res["entries"] if a_t[e["refId"]] == "P" and e["periodId"] == "M"}
+    dt = {e["day"] for e in res["entries"] if a_t[e["refId"]] == "P" and e["periodId"] == "T"}
+    assert dm | dt == dias and len(dm | dt) <= 3  # manhã e tarde nos mesmos (até 3) dias
+
+
+def test_days_per_week_too_few_days_detected():
+    b = SchoolBuilder()
+    b.cls("T", "6º A", "T", 30)
+    b.teacher("P", "Prof. 2 dias", ["T"], daysPerWeek=2)
+    b.teacher("Q", "Prof Q", ["T"])
+    b.assign("T", "P", "MAT", 14)  # 2 dias × 6 aulas = 12 < 14
+    b.assign("T", "Q", "POR", 16)
+    issues = precheck(ProblemIn.model_validate(b.build()))
+    assert any(i.category == "matematica" and "2 dia(s)" in i.message for i in issues)

@@ -1,7 +1,7 @@
 // Métricas e pontuação de uma grade. A pontuação serve para COMPARAR grades
 // geradas a partir dos mesmos dados; não é garantia absoluta de qualidade.
 import type { AppData, Entry, StrategyId } from '../types';
-import { className, indexData } from './util';
+import { className, geminadasOf, indexData, lessonTeachers } from './util';
 
 export interface TeacherStats {
   teacherId: string;
@@ -80,17 +80,17 @@ export function computeMetrics(data: AppData, entries: Entry[], strategy = 'equi
   for (const t of data.teachers) st(t.id);
 
   for (const e of entries) {
-    let tid: string | null = null;
+    let tids: string[] = [];
     let cid: string | null = null;
     if (e.kind === 'aula') {
       const a = ix.assignment.get(e.refId);
       if (!a) continue;
-      tid = a.teacherId;
+      tids = lessonTeachers(a); // aula compartilhada conta para os dois professores
       cid = a.classId;
       if (!assignDay.has(a.id)) assignDay.set(a.id, new Map());
       const m = assignDay.get(a.id)!;
       m.set(e.day, [...(m.get(e.day) ?? []), e.slot]);
-      if (tid) {
+      for (const tid of tids) {
         st(tid).lessons++;
         const k = `${tid}|${e.periodId}|${e.day}`;
         if (!lessonsSlots.has(k)) lessonsSlots.set(k, new Set());
@@ -99,12 +99,12 @@ export function computeMetrics(data: AppData, entries: Entry[], strategy = 'equi
     } else {
       const r = ix.activity.get(e.refId);
       if (!r) continue;
-      tid = r.teacherId;
+      tids = [r.teacherId];
       cid = r.classId;
-      const s = st(tid);
+      const s = st(r.teacherId);
       s.activities[r.type] = (s.activities[r.type] ?? 0) + 1;
     }
-    if (tid) {
+    for (const tid of tids) {
       const k = `${tid}|${e.periodId}|${e.day}`;
       if (!occ.has(k)) occ.set(k, new Set());
       occ.get(k)!.add(e.slot);
@@ -157,24 +157,35 @@ export function computeMetrics(data: AppData, entries: Entry[], strategy = 'equi
     const t = a.teacherId ? ix.teacher.get(a.teacherId) : undefined;
     const daysAv = t ? t.availability.workDays.filter((d) => d < D).length : D;
     let target = Math.ceil(a.lessons / Math.max(1, daysAv));
-    if (a.double === 'preferir') target = Math.max(target, 2);
+    const gem = geminadasOf(a, ix.subject.get(a.subjectId));
+    if (gem === 'preferir') target = Math.max(target, 2);
     let pairs = 0;
+    let adjacent = 0;
     for (const slots of m.values()) {
       totalLessons += slots.length;
       excess += Math.max(0, slots.length - target);
       const set = new Set(slots);
       if (target <= 2) for (const s of slots) if (set.has(s + 1) && set.has(s + 2)) triples++;
       const sorted = [...set].sort((x, y) => x - y);
+      for (let i = 0; i < sorted.length - 1; i++) if (sorted[i + 1] === sorted[i] + 1) adjacent++;
       for (let i = 0; i < sorted.length - 1; i++) if (sorted[i + 1] === sorted[i] + 1) { pairs++; i++; }
     }
-    if (a.double === 'preferir') {
+    if (gem === 'preferir') {
       const want = Math.floor(a.lessons / 2);
       const c = ix.cls.get(a.classId);
       prefs.push({
         who: `${ix.subject.get(a.subjectId)?.name} – ${className(data, c)}`,
-        text: 'Preferência por aulas geminadas (duplas)',
+        text: 'Aulas geminadas: sim (duplas)',
         met: pairs >= want,
-        detail: `${pairs} de ${want} pares formados`,
+        detail: `${pairs} de ${want} dupla(s) formada(s)`,
+      });
+    } else if (gem === 'evitar') {
+      const c = ix.cls.get(a.classId);
+      prefs.push({
+        who: `${ix.subject.get(a.subjectId)?.name} – ${className(data, c)}`,
+        text: 'Aulas geminadas: não (sem aulas seguidas)',
+        met: adjacent === 0,
+        detail: adjacent ? `${adjacent} vez(es) com aulas seguidas` : undefined,
       });
     }
   }

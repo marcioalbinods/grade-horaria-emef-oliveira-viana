@@ -2,37 +2,58 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card, Check, confirmDialog, Empty, Field, NumInput, PageHeader, TextInput } from '../components/ui';
 import { newTeacher } from '../logic/defaults';
 import { deleteAssignments, deleteTeacher } from '../logic/mutations';
-import { className, sortedClasses, uid } from '../logic/util';
+import { className, sortedClasses, teachesIn, uid } from '../logic/util';
 import { useData, useStore } from '../store';
-import type { Teacher } from '../types';
+import type { JeifGroup, Teacher } from '../types';
 import { linkTeacherSubject } from './MatrixPage';
-import { jeifInfo, jeifLabel, periodBeforeJeif } from '../logic/jeif';
+import { jeifInfoFor, jeifLabel, jeifOptions, periodBeforeJeif } from '../logic/jeif';
+
+function JeifOptionNote({ t, g, info }: { t: Teacher; g: JeifGroup; info: ReturnType<typeof jeifInfoFor> }) {
+  const data = useData();
+  const days = data.school.days;
+  const before = g.noGapBefore ? periodBeforeJeif(data, g) : null;
+  if (info.invalid) return <span className="err-text">{info.invalid}</span>;
+  if (info.missingTimes.length)
+    return <span className="warn-text">Configure os horários das aulas do(s) período(s) {info.missingTimes.join(', ')} para o sistema saber quais aulas coincidem com a JEIF.</span>;
+  return (
+    <>
+      <b>{g.name}</b> ({g.start}–{g.end}, {g.days.filter((x) => x < days.length).map((x) => days[x]).join(', ')}): <b>{info.blocked.size}</b> horário(s) de aula bloqueado(s) por semana.
+      {before && t.periodIds.includes(before.id) && <> Nesses dias, as aulas do período <b>{before.name}</b> seguem até a última aula, sem horário vago antes da JEIF.</>}
+    </>
+  );
+}
 
 function JeifField({ t }: { t: Teacher }) {
   const data = useData();
   const update = useStore((s) => s.update);
-  const info = jeifInfo(data, t);
-  const g = info.group;
   const days = data.school.days;
-  const before = g?.noGapBefore ? periodBeforeJeif(data, g) : null;
-  const blockedCount = info.blocked.size;
+  const opts = jeifOptions(data, t);
+  const set = (field: 'jeifGroupId' | 'jeifGroupId2', v: string) =>
+    update((d) => {
+      const x = d.teachers.find((y) => y.id === t.id)!;
+      x[field] = v || null;
+      if (field === 'jeifGroupId' && !v) x.jeifGroupId2 = null; // sem 1ª opção não há 2ª
+      if (x.jeifGroupId2 && x.jeifGroupId2 === x.jeifGroupId) x.jeifGroupId2 = null;
+    });
   return (
     <Field label="Agrupamento de JEIF (Jornada Especial Integral de Formação)"
-      hint={<>Os horários dos grupos podem ser ajustados em "Configuração da escola".</>}>
-      <select className="input" style={{ maxWidth: 420 }} value={t.jeifGroupId ?? ''} aria-label="Agrupamento de JEIF"
-        onChange={(e) => update((d) => { d.teachers.find((x) => x.id === t.id)!.jeifGroupId = e.target.value || null; })}>
-        <option value="">Não faz JEIF</option>
-        {data.school.jeifGroups.map((jg) => <option key={jg.id} value={jg.id}>{jeifLabel(jg, days)}</option>)}
-      </select>
-      {g && (
+      hint={<>Com duas opções, o sistema escolhe na montagem a que deixa a grade melhor, dando preferência à 1ª. Os horários dos grupos ficam em “Configuração da escola”.</>}>
+      <div className="row">
+        <select className="input" style={{ maxWidth: 330 }} value={t.jeifGroupId ?? ''} aria-label="JEIF 1ª opção" onChange={(e) => set('jeifGroupId', e.target.value)}>
+          <option value="">Não faz JEIF</option>
+          {data.school.jeifGroups.map((jg) => <option key={jg.id} value={jg.id}>1ª opção: {jeifLabel(jg, days)}</option>)}
+        </select>
+        <select className="input" style={{ maxWidth: 330 }} value={t.jeifGroupId2 ?? ''} aria-label="JEIF 2ª opção" disabled={!t.jeifGroupId} onChange={(e) => set('jeifGroupId2', e.target.value)}>
+          <option value="">Sem 2ª opção</option>
+          {data.school.jeifGroups.filter((jg) => jg.id !== t.jeifGroupId).map((jg) => <option key={jg.id} value={jg.id}>2ª opção: {jeifLabel(jg, days)}</option>)}
+        </select>
+      </div>
+      {opts.length > 0 && (
         <div className="note" style={{ marginTop: 6, marginBottom: 0 }}>
-          {info.invalid ? <span className="err-text">{info.invalid}</span>
-            : info.missingTimes.length ? <span className="warn-text">Configure os horários das aulas do(s) período(s) {info.missingTimes.join(', ')} para o sistema saber quais aulas coincidem com a JEIF.</span>
-            : <>
-                Durante a JEIF ({g.start}–{g.end}, {g.days.filter((x) => x < days.length).map((x) => days[x]).join(', ')}) o professor não recebe aulas:
-                {' '}<b>{blockedCount}</b> horário(s) de aula bloqueado(s) por semana.
-                {before && t.periodIds.includes(before.id) && <> Nesses dias, as aulas do período <b>{before.name}</b> seguem até a última aula, sem horário vago antes da JEIF.</>}
-              </>}
+          {opts.map((g, i) => (
+            <div key={g.id}>{opts.length > 1 && <>{i + 1}ª opção — </>}<JeifOptionNote t={t} g={g} info={jeifInfoFor(data, t, g)} /></div>
+          ))}
+          <div className="small" style={{ marginTop: 4 }}>{opts.length > 1 ? 'O professor não recebe aulas no horário da opção escolhida pelo sistema.' : 'Durante a JEIF o professor não recebe aulas.'}</div>
         </div>
       )}
     </Field>
@@ -79,7 +100,7 @@ function PeriodQuestion({ t }: { t: Teacher }) {
 function Assignments({ t }: { t: Teacher }) {
   const data = useData();
   const { update, toast } = useStore();
-  const mine = data.assignments.filter((a) => a.teacherId === t.id);
+  const mine = data.assignments.filter((a) => teachesIn(a, t.id));
   const [periodId, setPeriod] = useState(t.periodIds[0] ?? '');
   const [gradeId, setGrade] = useState('');
   const [classId, setClass] = useState('');
@@ -119,10 +140,13 @@ function Assignments({ t }: { t: Teacher }) {
                   <tr key={a.id}>
                     <td>{p?.name}{p && !t.periodIds.includes(p.id) && <Badge kind="erro">fora do período</Badge>}</td>
                     <td>{className(data, c)}</td>
-                    <td>{data.subjects.find((s) => s.id === a.subjectId)?.name}</td>
+                    <td>{data.subjects.find((s) => s.id === a.subjectId)?.name}
+                      {a.coTeacherId && a.teacherId && (
+                        <div className="muted small">Compartilhada com {data.teachers.find((x) => x.id === (a.teacherId === t.id ? a.coTeacherId : a.teacherId))?.name}</div>
+                      )}</td>
                     <td className="num"><NumInput value={a.lessons} min={0} onChange={(v) => update((d) => { d.assignments.find((x) => x.id === a.id)!.lessons = v ?? 0; })} ariaLabel="Aulas" /></td>
                     <td className="row" style={{ justifyContent: 'flex-end' }}>
-                      <button className="btn small" onClick={() => update((d) => { d.assignments.find((x) => x.id === a.id)!.teacherId = null; })} title="A linha continua na matriz da turma, sem professor">Desvincular</button>
+                      <button className="btn small" onClick={() => update((d) => { const x = d.assignments.find((y) => y.id === a.id)!; if (x.coTeacherId === t.id && x.teacherId !== t.id) x.coTeacherId = null; else x.teacherId = null; })} title="A linha continua na matriz da turma, sem este professor">Desvincular</button>
                       <button className="btn small danger" onClick={() => update((d) => deleteAssignments(d, new Set([a.id])))}>Excluir</button>
                     </td>
                   </tr>
@@ -200,7 +224,7 @@ export default function TeachersPage() {
           <input className="input" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} aria-label="Buscar professor" />
           <div className="list-sel">
             {filtered.map((x) => {
-              const n = data.assignments.filter((a) => a.teacherId === x.id).reduce((s, a) => s + a.lessons, 0);
+              const n = data.assignments.filter((a) => teachesIn(a, x.id)).reduce((s, a) => s + a.lessons, 0);
               return (
                 <button key={x.id} className={x.id === sel ? 'active' : ''} onClick={() => setSel(x.id)}>
                   <span>{x.name}</span><span className="muted small">{n} aulas</span>
@@ -222,6 +246,14 @@ export default function TeachersPage() {
               </Field>
               <PeriodQuestion t={t} />
               <JeifField t={t} />
+              <Field label="Quantos dias por semana o professor vai trabalhar?"
+                hint="O sistema escolhe quais dias (entre os dias de trabalho marcados em Disponibilidade) e divide as aulas neles. Quem trabalha de manhã e à tarde tem os dois períodos nos mesmos dias.">
+                <select className="input" style={{ maxWidth: 330 }} aria-label="Dias por semana" value={t.availability.daysPerWeek ?? ''}
+                  onChange={(e) => update((d) => { d.teachers.find((x) => x.id === t.id)!.availability.daysPerWeek = e.target.value ? Number(e.target.value) : null; })}>
+                  <option value="">Todos os dias de trabalho marcados</option>
+                  {data.school.days.map((_, i) => i + 1).reverse().map((n) => <option key={n} value={n}>{n} dia{n > 1 ? 's' : ''} por semana</option>)}
+                </select>
+              </Field>
               <Field label="Disciplina(s) que leciona">
                 <div className="row">
                   {data.subjects.length === 0 && <span className="muted small">Nenhuma disciplina cadastrada.</span>}
@@ -232,7 +264,7 @@ export default function TeachersPage() {
                 </div>
               </Field>
               <Field label="Turmas atendidas" hint="Calculado a partir das atribuições.">
-                <div>{[...new Set(data.assignments.filter((a) => a.teacherId === t.id).map((a) => className(data, data.classes.find((c) => c.id === a.classId))))].join(', ') || '—'}</div>
+                <div>{[...new Set(data.assignments.filter((a) => teachesIn(a, t.id)).map((a) => className(data, data.classes.find((c) => c.id === a.classId))))].join(', ') || '—'}</div>
               </Field>
               <Field label="Observações">
                 <textarea className="input" defaultValue={t.notes} key={t.id} onBlur={(e) => update((d) => { d.teachers.find((x) => x.id === t.id)!.notes = e.target.value; })} />
